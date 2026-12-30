@@ -34,7 +34,7 @@ from systems.base import BallotType
 # ─────────────────────────────────────────────────────────────────────────────
 # Module-level console (shared by all helpers)
 # ─────────────────────────────────────────────────────────────────────────────
-console = Console()
+console = Console(emoji=False)  # show names such as "Ann :cat:" as typed
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Random candidate generation pools

@@ -115,6 +115,12 @@ def test_names_and_parties_are_shown_literally(output, system_class, name):
     assert "[/" not in text.replace(name, "")
 
 
+def test_emoji_codes_are_shown_literally():
+    with cli.console.capture() as capture:
+        cli.console.print(cli._styled("Ann :cat:", "cyan"))
+    assert "Ann :cat:" in capture.get()
+
+
 def test_messages_and_round_notes_are_shown_literally(output):
     result, system = _run(RCVElection, [Candidate("Al", "Red"), Candidate("Bo", "")])
     result.message = "Message [/] \\"
