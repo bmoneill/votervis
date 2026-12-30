@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "votervis"
+version = "0.1.0"
+description = "A voting system visualizer"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["rich>=13.0"]
+
+[project.scripts]
+votervis = "main:main"
+
+[tool.setuptools]
+py-modules = ["candidate", "cli", "main", "result"]
+packages = ["systems"]
