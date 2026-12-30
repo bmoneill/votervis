@@ -144,10 +144,19 @@ class CondorcetSchulze(ElectionSystem):
             message = "No Condorcet winner found (cycle among all candidates)."
         elif len(winners) == 1:
             w = winners[0]
+            # A winner that loses a comparison still has a path back: a cycle
+            i = self.candidates.index(w)
+            unbeaten = all(pref[i][j] >= pref[j][i] for j in range(n))
             if pure_condorcet_winner and pure_condorcet_winner == w:
                 message = (
                     f"{w.name} is the Condorcet winner, beating every other "
                     "candidate in direct pairwise comparisons."
+                )
+            elif unbeaten:
+                message = (
+                    f"{w.name} wins via the Schulze beatpath method. "
+                    "No pure Condorcet winner exists, because "
+                    f"{w.name} ties at least one direct comparison."
                 )
             else:
                 message = (
