@@ -11,6 +11,7 @@ from collections import Counter
 
 from rich import box
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.rule import Rule
@@ -841,6 +842,17 @@ def _two_round_flow(system, candidates: list) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _styled(text: str, style: str = "") -> str:
+    """Return *text* escaped for rich markup and wrapped in *style*, if given."""
+    # escape() mishandles trailing backslashes, which would otherwise be shown
+    # twice or escape the closing tag, so they are handled separately.
+    body = text.rstrip("\\")
+    slashes = text[len(body) :]
+    if not style:
+        return f"{escape(body)}{slashes}"
+    return f"[{style}]{escape(body)}{slashes * 2}[/{style}]"
+
+
 def _vote_table(
     vote_counts: dict,
     candidates: list,
@@ -863,8 +875,8 @@ def _vote_table(
         star = "[bold green]★[/bold green]" if c.name in winner_names else ""
         style = "bold green" if c.name in winner_names else ""
         tbl.add_row(
-            f"[{style}]{c.name}[/{style}]" if style else c.name,
-            c.party,
+            _styled(c.name, style),
+            _styled(c.party),
             f"{votes:g}",
             pct,
             star,
@@ -878,7 +890,7 @@ def display_results(result: ElectionResult, system) -> None:
     console.print(Rule("[bold green]ELECTION RESULTS[/bold green]", style="green"))
 
     winner_str = (
-        "  ".join(f"[bold green]{w}[/bold green]" for w in result.winners)
+        "  ".join(_styled(str(w), "bold green") for w in result.winners)
         or "[dim]No winner declared[/dim]"
     )
     console.print(
@@ -887,16 +899,14 @@ def display_results(result: ElectionResult, system) -> None:
             f"[bold]Total ballots:[/bold] {result.total_ballots}\n"
             f"[bold]Seats:[/bold]         {result.seats}\n"
             f"[bold]Winner(s):[/bold]     {winner_str}\n\n"
-            f"[dim]{result.message}[/dim]",
+            + _styled(result.message, "dim"),
             title="[bold green]RESULT[/bold green]",
             border_style="green",
         )
     )
 
-    sn = result.system_name.lower()
-
     # ── First Past the Post ───────────────────────────────────────────────────
-    if "first past" in sn:
+    if isinstance(system, FPTPElection):
         _vote_table(
             result.vote_counts,
             system.candidates,
@@ -905,7 +915,7 @@ def display_results(result: ElectionResult, system) -> None:
         )
 
     # ── Two-Round System ──────────────────────────────────────────────────────
-    elif "two-round" in sn or "two round" in sn:
+    elif isinstance(system, TwoRoundElection):
         for rnd in result.rounds:
             rnd_cands = [c for c in system.candidates if c.name in rnd.vote_counts]
             rnd_winners = [
@@ -920,10 +930,10 @@ def display_results(result: ElectionResult, system) -> None:
                 title=f"Round {rnd.round_number}",
             )
             if rnd.note:
-                console.print(f"  [dim]{rnd.note}[/dim]\n")
+                console.print(f"  {_styled(rnd.note, 'dim')}\n")
 
     # ── Ranked-Choice Voting (IRV) ────────────────────────────────────────────
-    elif "ranked" in sn or "rcv" in sn or "instant" in sn or "choice" in sn:
+    elif isinstance(system, RCVElection):
         for rnd in result.rounds:
             rnd_cands = [c for c in system.candidates if c.name in rnd.vote_counts]
             rnd_total = sum(rnd.vote_counts.values())
@@ -948,17 +958,17 @@ def display_results(result: ElectionResult, system) -> None:
                 else:
                     status, style = "", ""
                 tbl.add_row(
-                    f"[{style}]{c.name}[/{style}]" if style else c.name,
+                    _styled(c.name, style),
                     f"{v:g}",
                     pct,
                     status,
                 )
             console.print(tbl)
             if rnd.note:
-                console.print(f"  [dim]{rnd.note}[/dim]\n")
+                console.print(f"  {_styled(rnd.note, 'dim')}\n")
 
     # ── Single Transferable Vote (STV) ────────────────────────────────────────
-    elif "transferable" in sn or "stv" in sn:
+    elif isinstance(system, STVElection):
         if result.rounds and result.rounds[0].quota is not None:
             console.print(f"  [bold]Droop Quota:[/bold] {result.rounds[0].quota:g}\n")
 
@@ -986,7 +996,7 @@ def display_results(result: ElectionResult, system) -> None:
                 else:
                     status, style = "", ""
                 row = [
-                    f"[{style}]{c.name}[/{style}]" if style else c.name,
+                    _styled(c.name, style),
                     f"{v:g}",
                 ]
                 if quota:
@@ -1001,7 +1011,7 @@ def display_results(result: ElectionResult, system) -> None:
                 tbl.add_row(*row)
             console.print(tbl)
             if rnd.note:
-                console.print(f"  [dim]{rnd.note}[/dim]\n")
+                console.print(f"  {_styled(rnd.note, 'dim')}\n")
 
         if result.winners:
             seat_tbl = Table(
@@ -1012,11 +1022,11 @@ def display_results(result: ElectionResult, system) -> None:
             seat_tbl.add_column("Candidate", style="bold green", min_width=18)
             seat_tbl.add_column("Party", style="dim")
             for w in result.winners:
-                seat_tbl.add_row(w.name, w.party)
+                seat_tbl.add_row(_styled(w.name), _styled(w.party))
             console.print(seat_tbl)
 
     # ── Borda Count ───────────────────────────────────────────────────────────
-    elif "borda" in sn:
+    elif isinstance(system, BordaElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Borda Count Results",
@@ -1034,15 +1044,15 @@ def display_results(result: ElectionResult, system) -> None:
             star = "[bold green]★[/bold green]" if c.name in winner_names else ""
             style = "bold green" if c.name in winner_names else ""
             tbl.add_row(
-                f"[{style}]{c.name}[/{style}]" if style else c.name,
-                c.party,
+                _styled(c.name, style),
+                _styled(c.party),
                 f"{pts:g}",
                 star,
             )
         console.print(tbl)
 
     # ── Approval Voting ───────────────────────────────────────────────────────
-    elif "approval" in sn:
+    elif isinstance(system, ApprovalElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Approval Voting Results",
@@ -1066,8 +1076,8 @@ def display_results(result: ElectionResult, system) -> None:
             star = "[bold green]★[/bold green]" if c.name in winner_names else ""
             style = "bold green" if c.name in winner_names else ""
             tbl.add_row(
-                f"[{style}]{c.name}[/{style}]" if style else c.name,
-                c.party,
+                _styled(c.name, style),
+                _styled(c.party),
                 f"{approvals:g}",
                 pct,
                 star,
@@ -1075,7 +1085,7 @@ def display_results(result: ElectionResult, system) -> None:
         console.print(tbl)
 
     # ── Condorcet / Schulze ───────────────────────────────────────────────────
-    elif "condorcet" in sn or "schulze" in sn:
+    elif isinstance(system, CondorcetElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Schulze Method Results",
@@ -1093,8 +1103,8 @@ def display_results(result: ElectionResult, system) -> None:
             star = "[bold green]★[/bold green]" if c.name in winner_names else ""
             style = "bold green" if c.name in winner_names else ""
             tbl.add_row(
-                f"[{style}]{c.name}[/{style}]" if style else c.name,
-                c.party,
+                _styled(c.name, style),
+                _styled(c.party),
                 f"{wins:g}",
                 star,
             )
@@ -1112,9 +1122,9 @@ def display_results(result: ElectionResult, system) -> None:
             )
             matrix.add_column("↓ beats →", style="bold", min_width=14)
             for name in names:
-                matrix.add_column(name[:14], justify="right")
+                matrix.add_column(_styled(name[:14]), justify="right")
             for row_name in names:
-                row_data = [row_name]
+                row_data = [_styled(row_name)]
                 for col_name in names:
                     if row_name == col_name:
                         row_data.append("[dim]—[/dim]")
@@ -1125,7 +1135,7 @@ def display_results(result: ElectionResult, system) -> None:
             console.print(matrix)
 
     # ── Additional Member System (AMS) ────────────────────────────────────────
-    elif "additional member" in sn or "ams" in sn:
+    elif isinstance(system, AMSElection):
         party_votes = getattr(result, "party_votes", {})
         if party_votes:
             pt = Table(title="Party Votes", box=box.ROUNDED, header_style="bold")
@@ -1138,20 +1148,37 @@ def display_results(result: ElectionResult, system) -> None:
                     if result.total_ballots
                     else "—"
                 )
-                pt.add_row(party, str(votes), pct)
+                pt.add_row(_styled(party), str(votes), pct)
             console.print(pt)
 
         dhondt = getattr(result, "dhondt_allocation", {})
         if dhondt:
+            con_seats = Counter(
+                w.party
+                for w in result.winners
+                if result.seat_types.get(w.name) == "constituency"
+            )
+            # A party can win more constituency seats than D'Hondt allocates it
+            totals = {
+                party: max(dhondt.get(party, 0), con_seats[party])
+                for party in [*dhondt, *(p for p in con_seats if p not in dhondt)]
+            }
             dt = Table(
-                title="D'Hondt List Seat Allocation",
+                title="D'Hondt Seat Allocation",
                 box=box.ROUNDED,
                 header_style="bold",
             )
             dt.add_column("Party", style="cyan")
-            dt.add_column("List Seats", justify="right")
-            for party, seats in sorted(dhondt.items(), key=lambda x: -x[1]):
-                dt.add_row(party, str(seats))
+            dt.add_column("Total", justify="right")
+            dt.add_column("Constituency", justify="right")
+            dt.add_column("List", justify="right")
+            for party, seats in sorted(totals.items(), key=lambda x: -x[1]):
+                dt.add_row(
+                    _styled(party),
+                    str(seats),
+                    str(con_seats[party]),
+                    str(seats - con_seats[party]),
+                )
             console.print(dt)
 
         con_winners = [
@@ -1171,7 +1198,7 @@ def display_results(result: ElectionResult, system) -> None:
             ct.add_column("Candidate", style="bold green", min_width=18)
             ct.add_column("Party", style="dim")
             for w in con_winners:
-                ct.add_row(w.name, w.party)
+                ct.add_row(_styled(w.name), _styled(w.party))
             console.print(ct)
 
         if list_winners:
@@ -1179,7 +1206,7 @@ def display_results(result: ElectionResult, system) -> None:
             lt.add_column("Candidate", style="bold cyan", min_width=18)
             lt.add_column("Party", style="dim")
             for w in list_winners:
-                lt.add_row(w.name, w.party)
+                lt.add_row(_styled(w.name), _styled(w.party))
             console.print(lt)
 
         if other:
@@ -1187,7 +1214,7 @@ def display_results(result: ElectionResult, system) -> None:
             ot.add_column("Candidate", style="bold green", min_width=18)
             ot.add_column("Party", style="dim")
             for w in other:
-                ot.add_row(w.name, w.party)
+                ot.add_row(_styled(w.name), _styled(w.party))
             console.print(ot)
 
     # ── Fallback ──────────────────────────────────────────────────────────────
