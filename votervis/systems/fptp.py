@@ -2,9 +2,9 @@
 
 from collections import Counter
 
-from candidate import Candidate
-from result import ElectionResult, RoundSummary
-from systems.base import BallotType, ElectionSystem
+from votervis.candidate import Candidate
+from votervis.result import ElectionResult, RoundSummary
+from votervis.systems.base import BallotType, ElectionSystem
 
 
 class FirstPastThePost(ElectionSystem):

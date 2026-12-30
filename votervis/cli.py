@@ -17,9 +17,9 @@ from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.rule import Rule
 from rich.table import Table
 
-from candidate import Candidate
-from result import ElectionResult
-from systems import (
+from votervis.candidate import Candidate
+from votervis.result import ElectionResult
+from votervis.systems import (
     AMSElection,
     ApprovalElection,
     BordaElection,
@@ -29,7 +29,7 @@ from systems import (
     STVElection,
     TwoRoundElection,
 )
-from systems.base import BallotType
+from votervis.systems.base import BallotType
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Module-level console (shared by all helpers)

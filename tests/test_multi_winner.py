@@ -2,8 +2,8 @@
 
 import pytest
 
-from candidate import Candidate
-from systems import AMSElection, STVElection
+from votervis.candidate import Candidate
+from votervis.systems import AMSElection, STVElection
 
 A, B, C, D = (Candidate(name, "Independent") for name in "ABCD")
 

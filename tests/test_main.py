@@ -4,14 +4,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAIN = Path(__file__).resolve().parent.parent / "main.py"
+ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_help_prints_usage_and_exits(tmp_path):
-    # Run from another directory to check that the imports still resolve.
+def test_help_prints_usage_and_exits():
     result = subprocess.run(
-        [sys.executable, str(MAIN), "--help"],
-        cwd=tmp_path,
+        [sys.executable, "-m", "votervis", "--help"],
+        cwd=ROOT,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,

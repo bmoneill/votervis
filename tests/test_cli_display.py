@@ -5,10 +5,10 @@ import io
 import pytest
 from rich.console import Console
 
-import cli
-from candidate import Candidate
-from result import ElectionResult
-from systems import (
+from votervis import cli
+from votervis.candidate import Candidate
+from votervis.result import ElectionResult
+from votervis.systems import (
     AMSElection,
     ApprovalElection,
     BordaElection,
