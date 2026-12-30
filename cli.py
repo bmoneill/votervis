@@ -34,7 +34,7 @@ from systems.base import BallotType
 # ─────────────────────────────────────────────────────────────────────────────
 # Module-level console (shared by all helpers)
 # ─────────────────────────────────────────────────────────────────────────────
-console = Console()
+console = Console(emoji=False)  # show names such as "Ann :cat:" as typed
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Random candidate generation pools
@@ -145,6 +145,9 @@ _PARTIES = [
     "New Democracy",
     "Independent",
 ]
+
+# Most list seats AMS setup accepts, so that a mistyped number can't stall the count
+_MAX_LIST_SEATS = 1000
 
 # (class, menu label, one-line description)
 _SYSTEMS: list[tuple] = [
@@ -380,6 +383,7 @@ def setup_candidates() -> list:
     console.print(
         "  [dim]Or type [bold]generate N[/bold] to add N random candidates instantly.[/dim]"
     )
+    console.print("  [dim]Type [bold]quit[/bold] to leave the program.[/dim]")
     console.print("  [dim]At least 2 candidates are required.[/dim]\n")
 
     candidates: list[Candidate] = []
@@ -388,6 +392,8 @@ def setup_candidates() -> list:
             f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
         ).strip()
 
+        if entry.lower() == "quit":
+            raise EOFError  # run_cli() quits as at end of input
         if entry.lower() == "done":
             if len(candidates) < 2:
                 console.print("  [yellow]⚠[/yellow]  Need at least 2 candidates.")
@@ -399,7 +405,7 @@ def setup_candidates() -> list:
         if (
             len(parts_gen) == 2
             and parts_gen[0] == "generate"
-            and parts_gen[1].isdigit()
+            and parts_gen[1].isdecimal()
         ):
             n = int(parts_gen[1])
             if n < 1:
@@ -414,6 +420,11 @@ def setup_candidates() -> list:
             console.print(
                 f"  [bold green]{len(generated)} candidate(s) added.[/bold green]"
             )
+            if len(generated) < n:
+                console.print(
+                    f"  [yellow]⚠[/yellow]  Only {len(generated)} of {n} could be "
+                    "generated: no unused names are left."
+                )
             continue
 
         parts = [p.strip() for p in entry.split(",", 1)]
@@ -455,10 +466,11 @@ def _setup_ams(candidates: list) -> AMSElection:
     min_list_seats = 0 if con_seats else 1
     while True:
         list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
-        if list_seats >= min_list_seats:
+        if min_list_seats <= list_seats <= _MAX_LIST_SEATS:
             break
         console.print(
-            f"  [yellow]⚠[/yellow]  Enter a number of at least {min_list_seats}."
+            f"  [yellow]⚠[/yellow]  Enter a number between {min_list_seats} "
+            f"and {_MAX_LIST_SEATS}."
         )
 
     parties = sorted({c.party for c in candidates})
@@ -468,6 +480,7 @@ def _setup_ams(candidates: list) -> AMSElection:
     console.print(
         "  [dim]Add list-only candidates for each party (additional to constituency candidates).[/dim]\n"
         "  [dim]Format: [bold]Name, Party[/bold] — type [bold]done[/bold] to move on.[/dim]\n"
+        "  [dim]Type [bold]quit[/bold] to leave the program.[/dim]\n"
     )
 
     for party in parties:
@@ -481,11 +494,17 @@ def _setup_ams(candidates: list) -> AMSElection:
             if entry.lower() == "done":
                 break
             if entry.lower() == "quit":
-                exit(0)
+                raise EOFError  # run_cli() quits as at end of input
             parts = [p.strip() for p in entry.split(",", 1)]
             if len(parts) != 2 or not parts[0] or not parts[1]:
                 console.print(
                     "    [yellow]⚠[/yellow]  Use format: [bold]Name, Party[/bold]"
+                )
+                continue
+            if parts[1] != party:
+                console.print(
+                    f"    [yellow]⚠[/yellow]  Only {_styled(party)} candidates can "
+                    "be on this list."
                 )
                 continue
             lc = Candidate(parts[0], parts[1])
@@ -854,6 +873,11 @@ def _two_round_flow(system, candidates: list) -> None:
         voting_loop(system, candidates, label="ROUND 1 — VOTING")
     r1 = system.finalize_round1()
 
+    if not r1.needs_runoff:
+        # Direct majority — show full result panel and return
+        display_results(r1, system)
+        return
+
     console.print()
     console.print(Rule("[bold]Round 1 Results[/bold]", style="yellow"))
     _vote_table(
@@ -864,11 +888,6 @@ def _two_round_flow(system, candidates: list) -> None:
         title="Round 1",
     )
     console.print(f"\n  {_styled(r1.message, 'dim')}")
-
-    if not r1.needs_runoff:
-        # Direct majority — show full result panel and return
-        display_results(r1, system)
-        return
 
     # ── Announce runoff ──────────────────────────────────────────────────────
     names_str = "  vs.  ".join(
@@ -942,6 +961,7 @@ def display_results(result: ElectionResult, system) -> None:
     console.print()
     console.print(Rule("[bold green]ELECTION RESULTS[/bold green]", style="green"))
 
+    message = f"\n\n{_styled(result.message, 'dim')}" if result.message else ""
     winner_str = (
         "  ".join(_styled(str(w), "bold green") for w in result.winners)
         or "[dim]No winner declared[/dim]"
@@ -951,8 +971,8 @@ def display_results(result: ElectionResult, system) -> None:
             f"[bold]System:[/bold]        {result.system_name}\n"
             f"[bold]Total ballots:[/bold] {result.total_ballots}\n"
             f"[bold]Seats:[/bold]         {result.seats}\n"
-            f"[bold]Winner(s):[/bold]     {winner_str}\n\n"
-            + _styled(result.message, "dim"),
+            f"[bold]Winner(s):[/bold]     {winner_str}"
+            f"{message}",
             title="[bold green]RESULT[/bold green]",
             border_style="green",
         )
@@ -1174,10 +1194,11 @@ def display_results(result: ElectionResult, system) -> None:
                 header_style="bold magenta",
             )
             matrix.add_column("↓ beats →", style="bold", min_width=14)
-            for name in names:
-                matrix.add_column(_styled(name[:14]), justify="right")
-            for row_name in names:
-                row_data = [_styled(row_name)]
+            # Numbered, as names cut to the same 14 characters look alike
+            for idx, name in enumerate(names, 1):
+                matrix.add_column(f"{idx}. {_styled(name[:14])}", justify="right")
+            for idx, row_name in enumerate(names, 1):
+                row_data = [f"{idx}. {_styled(row_name)}"]
                 for col_name in names:
                     if row_name == col_name:
                         row_data.append("[dim]—[/dim]")

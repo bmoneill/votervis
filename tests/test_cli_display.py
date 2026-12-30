@@ -115,6 +115,20 @@ def test_names_and_parties_are_shown_literally(output, system_class, name):
     assert "[/" not in text.replace(name, "")
 
 
+def test_empty_message_leaves_no_blank_lines(output):
+    result, system = _run(RCVElection, [Candidate("Al", "Red"), Candidate("Bo", "")])
+    assert result.message == ""
+    cli.display_results(result, system)
+    panel = output.getvalue().split("╰")[0].splitlines()
+    assert "Winner(s):" in panel[-1]
+
+
+def test_emoji_codes_are_shown_literally():
+    with cli.console.capture() as capture:
+        cli.console.print(cli._styled("Ann :cat:", "cyan"))
+    assert "Ann :cat:" in capture.get()
+
+
 def test_messages_and_round_notes_are_shown_literally(output):
     result, system = _run(RCVElection, [Candidate("Al", "Red"), Candidate("Bo", "")])
     result.message = "Message [/] \\"
@@ -130,7 +144,18 @@ def test_matrix_header_is_truncated_before_escaping(output):
     )
     cli.display_results(result, system)
     header = next(ln for ln in output.getvalue().splitlines() if "↓ beats →" in ln)
-    assert header.split("→")[1].split() == ["Alexander", "[jr]", "Bo"]
+    assert header.split("→")[1].split() == ["1.", "Alexander", "[jr]", "2.", "Bo"]
+
+
+def test_matrix_tells_similar_names_apart(output):
+    names = ["Alexander Smithson", "Alexander Smithfield"]
+    result, system = _run(CondorcetElection, [Candidate(n, "Red") for n in names])
+    cli.display_results(result, system)
+    matrix = output.getvalue().split("↓ beats →")[1]
+    for text in ("1. Alexander Smit", "2. Alexander Smit"):
+        assert text in matrix.splitlines()[0]
+    for idx, name in enumerate(names, 1):
+        assert f"{idx}. {name}" in matrix
 
 
 # ─────────────────────────────────────────────────────────────────────────────

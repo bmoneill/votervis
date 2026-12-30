@@ -96,6 +96,15 @@ def test_schulze_resolves_cycle():
     assert result.winners == [E]
 
 
+def test_condorcet_pairwise_tie_is_not_called_a_cycle():
+    # A ties B 2-2 and beats C 3-1; C beats B 3-1, so A beats B through C.
+    system = CondorcetElection([A, B, C])
+    result = run(system, (1, [A, C, B]), (1, [C, B, A]), (1, [A, C]), (1, [B, A, C]))
+    assert result.winners == [A]
+    assert "ties at least one direct comparison" in result.message
+    assert "cycle" not in result.message
+
+
 def test_condorcet_tie_has_joint_winners():
     result = run(CondorcetElection([A, B]), (1, [A, B]), (1, [B, A]))
     assert result.winners == [A, B]

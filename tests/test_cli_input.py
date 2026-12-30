@@ -86,6 +86,18 @@ def test_end_of_input_quits_without_a_result(feed, results, capsys, lines):
     assert results == []
 
 
+@pytest.mark.parametrize(
+    "lines",
+    [["1", "Alice, Red", "quit"], ["8", *CANDIDATES, "1", "1", "Quit"]],
+)
+def test_quit_leaves_from_name_prompts(feed, results, capsys, lines):
+    feed([*lines, "unread"])
+    cli.run_cli()
+    assert "Goodbye!" in capsys.readouterr().out
+    assert input() == "unread"
+    assert results == []
+
+
 def test_end_of_input_at_runoff_quits_without_a_result(feed, results, capsys):
     votes = ["v", "1", "1", "v", "1", "2", "v", "1", "3", "d"]
     feed(["2", *CANDIDATES, *votes])
@@ -164,8 +176,34 @@ def test_markup_in_party_lists_is_shown(feed, capsys):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Candidate generation
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_generate_rejects_non_decimal_digits(feed, capsys):
+    feed(["generate ²", "generate 2", "done"])
+    assert len(cli.setup_candidates()) == 2
+    assert "Use format:" in capsys.readouterr().out
+
+
+def test_generate_warns_when_names_run_out(feed, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_FIRST_NAMES", ["Ann", "Ben"])
+    monkeypatch.setattr(cli, "_LAST_NAMES", ["Lee"])
+    feed(["generate 2", "generate 3", "done"])
+    assert len(cli.setup_candidates()) == 2
+    assert capsys.readouterr().out.count("Only 0 of 3 could be generated") == 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Two-Round ballots
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_outright_majority_shows_round_1_once(feed, capsys):
+    feed(["v", "3", "1", "d"])
+    system = TwoRoundElection([ALICE, BOB])
+    cli._two_round_flow(system, system.candidates)
+    assert capsys.readouterr().out.count("Round 1 ") == 1
 
 
 def test_runoff_needs_its_own_ballots(feed, results, capsys):
@@ -191,12 +229,12 @@ def test_runoff_needs_its_own_ballots(feed, results, capsys):
 
 
 def test_ams_rejects_invalid_seat_counts(feed, capsys):
-    feed(["-1", "4", "3", "-2", "0", "done", "done", "done"])
+    feed(["-1", "4", "3", "-2", "1001", "0", "done", "done", "done"])
     system = cli._setup_ams([ALICE, BOB, CAROL])
     assert (system.constituency_seats, system.list_seats) == (3, 0)
     out = capsys.readouterr().out
     assert out.count("Enter a number between 0 and 3.") == 2
-    assert out.count("Enter a number of at least 0.") == 1
+    assert out.count("Enter a number between 0 and 1000.") == 2
     assert "unfilled" not in out
 
 
@@ -204,7 +242,7 @@ def test_ams_needs_at_least_one_seat(feed, capsys):
     feed(["0", "0", "1", "done", "done", "done"])
     system = cli._setup_ams([ALICE, BOB, CAROL])
     assert (system.constituency_seats, system.list_seats) == (0, 1)
-    assert "Enter a number of at least 1." in capsys.readouterr().out
+    assert "Enter a number between 1 and 1000." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -221,6 +259,14 @@ def test_ams_warns_about_short_lists(feed, capsys, blue_list, warning):
     names = [c.name for c in system.party_lists["Blue"]]
     assert len(names) == len(set(names))
     assert warning in capsys.readouterr().out
+
+
+def test_ams_lists_reject_other_parties(feed, capsys):
+    feed(["1", "1", "X, Red", "Y, Blue", "done", "Z, Red", "done"])
+    system = cli._setup_ams([ALICE, BOB])
+    lists = {p: [c.name for c in cs] for p, cs in system.party_lists.items()}
+    assert lists == {"Blue": ["Y"], "Red": ["Z"]}
+    assert "Only Blue candidates can be on this list." in capsys.readouterr().out
 
 
 def test_ams_accepts_full_lists_without_warning(feed, capsys):
