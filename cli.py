@@ -15,6 +15,7 @@ from collections import Counter
 
 from rich import box
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Confirm, IntPrompt, Prompt
 from rich.rule import Rule
@@ -371,7 +372,9 @@ def setup_candidates() -> list:
             generated = _generate_candidates(n, candidates)
             for c in generated:
                 candidates.append(c)
-                console.print(f"  [green]✓[/green] Generated: [cyan]{c}[/cyan]")
+                console.print(
+                    f"  [green]✓[/green] Generated: {_styled(str(c), 'cyan')}"
+                )
             console.print(
                 f"  [bold green]{len(generated)} candidate(s) added.[/bold green]"
             )
@@ -386,11 +389,13 @@ def setup_candidates() -> list:
 
         c = Candidate(parts[0], parts[1])
         if any(x.name == c.name for x in candidates):
-            console.print(f"  [yellow]⚠[/yellow]  '{c.name}' is already in the list.")
+            console.print(
+                f"  [yellow]⚠[/yellow]  '{_styled(c.name)}' is already in the list."
+            )
             continue
 
         candidates.append(c)
-        console.print(f"  [green]✓[/green] Added: [cyan]{c}[/cyan]")
+        console.print(f"  [green]✓[/green] Added: {_styled(str(c), 'cyan')}")
 
     console.print(
         f"\n  [bold green]{len(candidates)} candidates registered.[/bold green]"
@@ -417,7 +422,7 @@ def _setup_ams(candidates: list) -> AMSElection:
     )
 
     for party in parties:
-        console.print(f"  [cyan]{party}[/cyan] list:")
+        console.print(f"  {_styled(party, 'cyan')} list:")
         plist: list[Candidate] = []
         while True:
             entry = Prompt.ask(
@@ -437,7 +442,7 @@ def _setup_ams(candidates: list) -> AMSElection:
             lc = Candidate(parts[0], parts[1])
             plist.append(lc)
             console.print(
-                f"    [green]✓[/green] Added list candidate: [cyan]{lc}[/cyan]"
+                f"    [green]✓[/green] Added list candidate: {_styled(str(lc), 'cyan')}"
             )
         party_lists[party] = plist
 
@@ -530,14 +535,15 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
     if bt == BallotType.SINGLE:
         console.print("\n  [bold]Candidates:[/bold]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
             choice = IntPrompt.ask("  Enter candidate number")
             if 1 <= choice <= len(candidates):
+                chosen = candidates[choice - 1]
                 for _ in range(count):
-                    system.cast_ballot(candidates[choice - 1])
+                    system.cast_ballot(chosen)
                 console.print(
-                    f"  [green]✓[/green] Voted for [cyan]{candidates[choice - 1]}[/cyan]{times}"
+                    f"  [green]✓[/green] Voted for {_styled(str(chosen), 'cyan')}{times}"
                 )
                 return
             console.print(
@@ -551,7 +557,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         )
         console.print("  [dim]You may rank all or just some. E.g., '2,1,3'[/dim]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
             try:
                 raw = Prompt.ask("  Your ranking").strip()
@@ -565,12 +571,12 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 ranking = [candidates[i - 1] for i in indices]
                 for _ in range(count):
                     system.cast_ballot(ranking)
-                arrow = " → ".join(f"[cyan]{c.name}[/cyan]" for c in ranking)
+                arrow = " → ".join(_styled(c.name, "cyan") for c in ranking)
                 console.print(f"  [green]✓[/green] Recorded: {arrow}{times}")
                 return
             except ValueError as exc:
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Invalid ranking ({exc}). Try again."
+                    f"  [yellow]⚠[/yellow]  Invalid ranking ({_styled(str(exc))}). Try again."
                 )
 
     # ── APPROVAL ─────────────────────────────────────────────────────────────
@@ -580,7 +586,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         )
         console.print("  [dim]E.g., '1,3'[/dim]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
             try:
                 raw = Prompt.ask("  Your approvals").strip()
@@ -593,14 +599,14 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 for _ in range(count):
                     system.cast_ballot(approved)
                 labels = ", ".join(
-                    f"[cyan]{c.name}[/cyan]"
+                    _styled(c.name, "cyan")
                     for c in sorted(approved, key=lambda x: x.name)
                 )
                 console.print(f"  [green]✓[/green] Approved: {labels}{times}")
                 return
             except ValueError as exc:
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Invalid input ({exc}). Use comma-separated numbers."
+                    f"  [yellow]⚠[/yellow]  Invalid input ({_styled(str(exc))}). Use comma-separated numbers."
                 )
 
     # ── AMS ──────────────────────────────────────────────────────────────────
@@ -610,7 +616,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
             "\n  [bold]Constituency vote[/bold] — choose your local candidate:"
         )
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         con_cand = None
         while con_cand is None:
             choice = IntPrompt.ask("  Candidate number")
@@ -623,7 +629,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         parties = sorted({c.party for c in candidates})
         console.print("\n  [bold]Party vote[/bold] — choose a party:")
         for i, party in enumerate(parties, 1):
-            console.print(f"    [bold]{i}.[/bold] {party}")
+            console.print(f"    [bold]{i}.[/bold] {_styled(party)}")
         party_name = None
         while party_name is None:
             pchoice = IntPrompt.ask("  Party number")
@@ -635,8 +641,8 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         for _ in range(count):
             system.cast_ballot(con_cand, party_name)
         console.print(
-            f"  [green]✓[/green] Constituency: [cyan]{con_cand.name}[/cyan]  │  "
-            f"Party: [cyan]{party_name}[/cyan]{times}"
+            f"  [green]✓[/green] Constituency: {_styled(con_cand.name, 'cyan')}  │  "
+            f"Party: {_styled(party_name, 'cyan')}{times}"
         )
 
 
@@ -683,7 +689,7 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.RANKED:
@@ -703,7 +709,7 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = first.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.APPROVAL:
@@ -723,7 +729,7 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.AMS:
@@ -746,7 +752,7 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = con_counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            con_tbl.add_row(c.name, str(v), pct)
+            con_tbl.add_row(_styled(c.name), str(v), pct)
         console.print(con_tbl)
 
         party_tbl = Table(title="Party Votes", box=box.ROUNDED, header_style="bold")
@@ -756,7 +762,7 @@ def _running_tally(system, candidates: list) -> None:
         for party in sorted({c.party for c in candidates}):
             v = party_counts.get(party, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            party_tbl.add_row(party, str(v), pct)
+            party_tbl.add_row(_styled(party), str(v), pct)
         console.print(party_tbl)
 
 
@@ -780,7 +786,7 @@ def _two_round_flow(system, candidates: list) -> None:
         r1.total_ballots,
         title="Round 1",
     )
-    console.print(f"\n  [dim]{r1.message}[/dim]")
+    console.print(f"\n  {_styled(r1.message, 'dim')}")
 
     if not r1.needs_runoff:
         # Direct majority — show full result panel and return
@@ -789,7 +795,7 @@ def _two_round_flow(system, candidates: list) -> None:
 
     # ── Announce runoff ──────────────────────────────────────────────────────
     names_str = "  vs.  ".join(
-        f"[bold cyan]{c}[/bold cyan]" for c in r1.runoff_candidates
+        _styled(str(c), "bold cyan") for c in r1.runoff_candidates
     )
     console.print()
     console.print(
@@ -810,6 +816,17 @@ def _two_round_flow(system, candidates: list) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Results display helpers
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+def _styled(text: str, style: str = "") -> str:
+    """Return *text* escaped for rich markup and wrapped in *style*, if given."""
+    # escape() mishandles trailing backslashes, which would otherwise be shown
+    # twice or escape the closing tag, so they are handled separately.
+    body = text.rstrip("\\")
+    slashes = text[len(body) :]
+    if not style:
+        return f"{escape(body)}{slashes}"
+    return f"[{style}]{escape(body)}{slashes * 2}[/{style}]"
 
 
 def _vote_table(
