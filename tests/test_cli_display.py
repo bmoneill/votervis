@@ -144,7 +144,18 @@ def test_matrix_header_is_truncated_before_escaping(output):
     )
     cli.display_results(result, system)
     header = next(ln for ln in output.getvalue().splitlines() if "↓ beats →" in ln)
-    assert header.split("→")[1].split() == ["Alexander", "[jr]", "Bo"]
+    assert header.split("→")[1].split() == ["1.", "Alexander", "[jr]", "2.", "Bo"]
+
+
+def test_matrix_tells_similar_names_apart(output):
+    names = ["Alexander Smithson", "Alexander Smithfield"]
+    result, system = _run(CondorcetElection, [Candidate(n, "Red") for n in names])
+    cli.display_results(result, system)
+    matrix = output.getvalue().split("↓ beats →")[1]
+    for text in ("1. Alexander Smit", "2. Alexander Smit"):
+        assert text in matrix.splitlines()[0]
+    for idx, name in enumerate(names, 1):
+        assert f"{idx}. {name}" in matrix
 
 
 # ─────────────────────────────────────────────────────────────────────────────

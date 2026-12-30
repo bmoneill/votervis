@@ -1194,10 +1194,11 @@ def display_results(result: ElectionResult, system) -> None:
                 header_style="bold magenta",
             )
             matrix.add_column("↓ beats →", style="bold", min_width=14)
-            for name in names:
-                matrix.add_column(_styled(name[:14]), justify="right")
-            for row_name in names:
-                row_data = [_styled(row_name)]
+            # Numbered, as names cut to the same 14 characters look alike
+            for idx, name in enumerate(names, 1):
+                matrix.add_column(f"{idx}. {_styled(name[:14])}", justify="right")
+            for idx, row_name in enumerate(names, 1):
+                row_data = [f"{idx}. {_styled(row_name)}"]
                 for col_name in names:
                     if row_name == col_name:
                         row_data.append("[dim]—[/dim]")
