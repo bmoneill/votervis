@@ -210,12 +210,12 @@ def test_runoff_needs_its_own_ballots(feed, results, capsys):
 
 
 def test_ams_rejects_invalid_seat_counts(feed, capsys):
-    feed(["-1", "4", "3", "-2", "0", "done", "done", "done"])
+    feed(["-1", "4", "3", "-2", "1001", "0", "done", "done", "done"])
     system = cli._setup_ams([ALICE, BOB, CAROL])
     assert (system.constituency_seats, system.list_seats) == (3, 0)
     out = capsys.readouterr().out
     assert out.count("Enter a number between 0 and 3.") == 2
-    assert out.count("Enter a number of at least 0.") == 1
+    assert out.count("Enter a number between 0 and 1000.") == 2
     assert "unfilled" not in out
 
 
@@ -223,7 +223,7 @@ def test_ams_needs_at_least_one_seat(feed, capsys):
     feed(["0", "0", "1", "done", "done", "done"])
     system = cli._setup_ams([ALICE, BOB, CAROL])
     assert (system.constituency_seats, system.list_seats) == (0, 1)
-    assert "Enter a number of at least 1." in capsys.readouterr().out
+    assert "Enter a number between 1 and 1000." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -240,6 +240,14 @@ def test_ams_warns_about_short_lists(feed, capsys, blue_list, warning):
     names = [c.name for c in system.party_lists["Blue"]]
     assert len(names) == len(set(names))
     assert warning in capsys.readouterr().out
+
+
+def test_ams_lists_reject_other_parties(feed, capsys):
+    feed(["1", "1", "X, Red", "Y, Blue", "done", "Z, Red", "done"])
+    system = cli._setup_ams([ALICE, BOB])
+    lists = {p: [c.name for c in cs] for p, cs in system.party_lists.items()}
+    assert lists == {"Blue": ["Y"], "Red": ["Z"]}
+    assert "Only Blue candidates can be on this list." in capsys.readouterr().out
 
 
 def test_ams_accepts_full_lists_without_warning(feed, capsys):

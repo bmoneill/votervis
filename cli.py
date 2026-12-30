@@ -146,6 +146,9 @@ _PARTIES = [
     "Independent",
 ]
 
+# Most list seats AMS setup accepts, so that a mistyped number can't stall the count
+_MAX_LIST_SEATS = 1000
+
 # (class, menu label, one-line description)
 _SYSTEMS: list[tuple] = [
     (
@@ -460,10 +463,11 @@ def _setup_ams(candidates: list) -> AMSElection:
     min_list_seats = 0 if con_seats else 1
     while True:
         list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
-        if list_seats >= min_list_seats:
+        if min_list_seats <= list_seats <= _MAX_LIST_SEATS:
             break
         console.print(
-            f"  [yellow]⚠[/yellow]  Enter a number of at least {min_list_seats}."
+            f"  [yellow]⚠[/yellow]  Enter a number between {min_list_seats} "
+            f"and {_MAX_LIST_SEATS}."
         )
 
     parties = sorted({c.party for c in candidates})
@@ -491,6 +495,12 @@ def _setup_ams(candidates: list) -> AMSElection:
             if len(parts) != 2 or not parts[0] or not parts[1]:
                 console.print(
                     "    [yellow]⚠[/yellow]  Use format: [bold]Name, Party[/bold]"
+                )
+                continue
+            if parts[1] != party:
+                console.print(
+                    f"    [yellow]⚠[/yellow]  Only {_styled(party)} candidates can "
+                    "be on this list."
                 )
                 continue
             lc = Candidate(parts[0], parts[1])
