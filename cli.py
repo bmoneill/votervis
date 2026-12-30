@@ -897,10 +897,8 @@ def display_results(result: ElectionResult, system) -> None:
         )
     )
 
-    sn = result.system_name.lower()
-
     # ── First Past the Post ───────────────────────────────────────────────────
-    if "first past" in sn:
+    if isinstance(system, FPTPElection):
         _vote_table(
             result.vote_counts,
             system.candidates,
@@ -909,7 +907,7 @@ def display_results(result: ElectionResult, system) -> None:
         )
 
     # ── Two-Round System ──────────────────────────────────────────────────────
-    elif "two-round" in sn or "two round" in sn:
+    elif isinstance(system, TwoRoundElection):
         for rnd in result.rounds:
             rnd_cands = [c for c in system.candidates if c.name in rnd.vote_counts]
             rnd_winners = [
@@ -927,7 +925,7 @@ def display_results(result: ElectionResult, system) -> None:
                 console.print(f"  [dim]{rnd.note}[/dim]\n")
 
     # ── Ranked-Choice Voting (IRV) ────────────────────────────────────────────
-    elif "ranked" in sn or "rcv" in sn or "instant" in sn or "choice" in sn:
+    elif isinstance(system, RCVElection):
         for rnd in result.rounds:
             rnd_cands = [c for c in system.candidates if c.name in rnd.vote_counts]
             rnd_total = sum(rnd.vote_counts.values())
@@ -962,7 +960,7 @@ def display_results(result: ElectionResult, system) -> None:
                 console.print(f"  [dim]{rnd.note}[/dim]\n")
 
     # ── Single Transferable Vote (STV) ────────────────────────────────────────
-    elif "transferable" in sn or "stv" in sn:
+    elif isinstance(system, STVElection):
         if result.rounds and result.rounds[0].quota is not None:
             console.print(f"  [bold]Droop Quota:[/bold] {result.rounds[0].quota:g}\n")
 
@@ -1020,7 +1018,7 @@ def display_results(result: ElectionResult, system) -> None:
             console.print(seat_tbl)
 
     # ── Borda Count ───────────────────────────────────────────────────────────
-    elif "borda" in sn:
+    elif isinstance(system, BordaElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Borda Count Results",
@@ -1046,7 +1044,7 @@ def display_results(result: ElectionResult, system) -> None:
         console.print(tbl)
 
     # ── Approval Voting ───────────────────────────────────────────────────────
-    elif "approval" in sn:
+    elif isinstance(system, ApprovalElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Approval Voting Results",
@@ -1079,7 +1077,7 @@ def display_results(result: ElectionResult, system) -> None:
         console.print(tbl)
 
     # ── Condorcet / Schulze ───────────────────────────────────────────────────
-    elif "condorcet" in sn or "schulze" in sn:
+    elif isinstance(system, CondorcetElection):
         winner_names = {w.name for w in result.winners}
         tbl = Table(
             title="Schulze Method Results",
@@ -1129,7 +1127,7 @@ def display_results(result: ElectionResult, system) -> None:
             console.print(matrix)
 
     # ── Additional Member System (AMS) ────────────────────────────────────────
-    elif "additional member" in sn or "ams" in sn:
+    elif isinstance(system, AMSElection):
         party_votes = getattr(result, "party_votes", {})
         if party_votes:
             pt = Table(title="Party Votes", box=box.ROUNDED, header_style="bold")
