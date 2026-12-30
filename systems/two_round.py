@@ -4,12 +4,13 @@ from collections import Counter
 
 from candidate import Candidate
 from result import ElectionResult, RoundSummary
-from systems.base import BallotType, ElectionSystem
+from systems.base import BallotType, ElectionSystem, name_order, tiebreak_note
 
 
 class TwoRoundSystem(ElectionSystem):
     """Two-Round System: if no candidate wins an outright majority in round 1,
-    the top two advance to a runoff.  The runoff winner takes the seat."""
+    the top two advance to a runoff.  The runoff winner takes the seat.
+    A tie for a runoff place is broken alphabetically by name."""
 
     name: str = "Two-Round System"
     description: str = (
@@ -23,6 +24,7 @@ class TwoRoundSystem(ElectionSystem):
         self.round1_ballots: list = []
         self.round2_ballots: list = []
         self.runoff_candidates: list = []  # List[Candidate]
+        self.runoff_tiebreak: str = ""  # set when a tie decided a runoff place
 
     @property
     def ballot_type(self) -> BallotType:
@@ -105,14 +107,23 @@ class TwoRoundSystem(ElectionSystem):
         # No majority — identify top-2 for runoff (alphabetical name tiebreak)
         sorted_candidates = sorted(
             self.candidates,
-            key=lambda c: (-counts.get(c.name, 0), c.name),
+            key=lambda c: (-counts.get(c.name, 0), name_order(c.name)),
         )
         top2 = sorted_candidates[:2]
         self.runoff_candidates = top2
         self.round = 2
 
+        # A tie matters only if it left someone out of the runoff
+        cutoff = vote_counts[top2[-1].name]
+        if any(vote_counts[c.name] == cutoff for c in sorted_candidates[2:]):
+            tied = [name for name, v in vote_counts.items() if v == cutoff]
+            self.runoff_tiebreak = f" {tiebreak_note('a runoff place', tied)}."
+
         round1_summary.note = (
-            "No majority; runoff between " + " and ".join(c.name for c in top2) + "."
+            "No majority; runoff between "
+            + " and ".join(c.name for c in top2)
+            + "."
+            + self.runoff_tiebreak
         )
 
         return ElectionResult(
@@ -126,7 +137,10 @@ class TwoRoundSystem(ElectionSystem):
             runoff_candidates=top2,
             message=(
                 "No candidate achieved a majority. "
-                "Runoff between: " + ", ".join(str(c) for c in top2) + "."
+                "Runoff between: "
+                + ", ".join(str(c) for c in top2)
+                + "."
+                + self.runoff_tiebreak
             ),
         )
 
@@ -134,6 +148,7 @@ class TwoRoundSystem(ElectionSystem):
         """Evaluate round-2 ballots and declare a winner.
 
         In the event of a tie both candidates are returned as winners.
+        total_ballots counts round-2 ballots only.
         """
         r2_counts = Counter(b.name for b in self.round2_ballots)
         r2_total = len(self.round2_ballots)
@@ -145,12 +160,11 @@ class TwoRoundSystem(ElectionSystem):
 
         # Reconstruct round-1 summary for the rounds list
         r1_counts = Counter(b.name for b in self.round1_ballots)
-        r1_total = len(self.round1_ballots)
         r1_vote_counts = {c.name: r1_counts.get(c.name, 0) for c in self.candidates}
         round1_summary = RoundSummary(
             round_number=1,
             vote_counts=r1_vote_counts,
-            note="No outright majority; advanced to runoff.",
+            note="No outright majority; advanced to runoff." + self.runoff_tiebreak,
         )
 
         round2_summary = RoundSummary(
@@ -163,7 +177,7 @@ class TwoRoundSystem(ElectionSystem):
                 system_name=self.name,
                 winners=[],
                 vote_counts=r2_vote_counts,
-                total_ballots=r1_total + r2_total,
+                total_ballots=r2_total,
                 seats=1,
                 rounds=[round1_summary, round2_summary],
                 message="No ballots were cast in round 2.",
@@ -195,7 +209,7 @@ class TwoRoundSystem(ElectionSystem):
             system_name=self.name,
             winners=winners,
             vote_counts=r2_vote_counts,
-            total_ballots=r1_total + r2_total,
+            total_ballots=r2_total,
             seats=1,
             rounds=[round1_summary, round2_summary],
             message=message,
