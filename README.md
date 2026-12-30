@@ -23,6 +23,7 @@ the selected voting system.
   - Additional Member System (Combination of proportional and plurality)
 - Allows users to input candidates and ballots through a command-line interface.
 - Candidate, ballot generation
+- Re-runs the same candidates and compatible ballots under another system
 - Displays election results in a clear and concise manner.
 
 ## Installation

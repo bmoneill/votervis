@@ -233,12 +233,14 @@ def run_cli() -> None:
 
 def _election_loop() -> None:
     """Run elections until the user chooses to quit."""
+    previous = None  # last election, when its candidates are being reused
     while True:
         system_class = select_system()
         if system_class is None:
             return
 
-        candidates = setup_candidates()
+        if previous is None:
+            candidates = setup_candidates()
 
         # ── System-specific initialisation ──────────────────────────────────
         if system_class is STVElection:
@@ -254,17 +256,55 @@ def _election_loop() -> None:
         else:
             system = system_class(candidates)
 
+        if previous is not None:
+            _reuse_ballots(previous, system)
+
         # ── Voting and results ──────────────────────────────────────────────
         if system_class is TwoRoundElection:
             _two_round_flow(system, candidates)
         else:
-            voting_loop(system, candidates)
+            if not system.ballots:
+                voting_loop(system, candidates)
             result = system.run_election()
             display_results(result, system)
 
         console.print()
+        if Confirm.ask(
+            "[bold]Run the same candidates under another system?[/bold]", default=False
+        ):
+            previous = system
+            continue
+        previous = None
+
         if not Confirm.ask("[bold]Run another election?[/bold]", default=True):
             return
+
+
+def _reuse_ballots(previous, system) -> None:
+    """Copy the ballots of *previous* into *system* if both use the same ballot type."""
+    if previous.ballot_type != system.ballot_type:
+        console.print(
+            f"\n  [dim]{system.name} needs {system.ballot_type.value} ballots; "
+            f"the previous ones were {previous.ballot_type.value}. "
+            "Please cast new ballots.[/dim]"
+        )
+        return
+
+    # Runoff ballots only cover two candidates, so reuse round 1 alone
+    if isinstance(previous, TwoRoundElection):
+        ballots = previous.round1_ballots
+    else:
+        ballots = previous.ballots
+
+    for ballot in ballots:
+        if system.ballot_type == BallotType.AMS:
+            system.cast_ballot(*ballot)
+        else:
+            system.cast_ballot(ballot)
+    console.print(
+        f"\n  [green]✓[/green] Reusing [bold]{len(ballots)}[/bold] ballot(s) "
+        "from the previous election."
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -814,7 +854,8 @@ def _running_tally(system, candidates: list) -> None:
 def _two_round_flow(system, candidates: list) -> None:
     """Handle the complete Two-Round election, including optional runoff."""
     # ── Round 1 ─────────────────────────────────────────────────────────────
-    voting_loop(system, candidates, label="ROUND 1 — VOTING")
+    if not system.ballots:
+        voting_loop(system, candidates, label="ROUND 1 — VOTING")
     r1 = system.finalize_round1()
 
     console.print()
