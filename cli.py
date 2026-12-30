@@ -219,15 +219,24 @@ def run_cli() -> None:
         )
     )
 
+    try:
+        _election_loop()
+    except EOFError:
+        # End of input (Ctrl-D or exhausted piped input) quits from any prompt
+        console.print()
+    console.print("\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n")
+
+
+def _election_loop() -> None:
+    """Run elections until the user chooses to quit."""
+    previous = None  # last election, when its candidates are being reused
     while True:
         system_class = select_system()
         if system_class is None:
-            console.print(
-                "\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n"
-            )
-            break
+            return
 
-        candidates = setup_candidates()
+        if previous is None:
+            candidates = setup_candidates()
 
         # ── System-specific initialisation ──────────────────────────────────
         if system_class is STVElection:
@@ -243,20 +252,55 @@ def run_cli() -> None:
         else:
             system = system_class(candidates)
 
+        if previous is not None:
+            _reuse_ballots(previous, system)
+
         # ── Voting and results ──────────────────────────────────────────────
         if system_class is TwoRoundElection:
             _two_round_flow(system, candidates)
         else:
-            voting_loop(system, candidates)
+            if not system.ballots:
+                voting_loop(system, candidates)
             result = system.run_election()
             display_results(result, system)
 
         console.print()
+        if Confirm.ask(
+            "[bold]Run the same candidates under another system?[/bold]", default=False
+        ):
+            previous = system
+            continue
+        previous = None
+
         if not Confirm.ask("[bold]Run another election?[/bold]", default=True):
-            console.print(
-                "\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n"
-            )
-            break
+            return
+
+
+def _reuse_ballots(previous, system) -> None:
+    """Copy the ballots of *previous* into *system* if both use the same ballot type."""
+    if previous.ballot_type != system.ballot_type:
+        console.print(
+            f"\n  [dim]{system.name} needs {system.ballot_type.value} ballots; "
+            f"the previous ones were {previous.ballot_type.value}. "
+            "Please cast new ballots.[/dim]"
+        )
+        return
+
+    # Runoff ballots only cover two candidates, so reuse round 1 alone
+    if isinstance(previous, TwoRoundElection):
+        ballots = previous.round1_ballots
+    else:
+        ballots = previous.ballots
+
+    for ballot in ballots:
+        if system.ballot_type == BallotType.AMS:
+            system.cast_ballot(*ballot)
+        else:
+            system.cast_ballot(ballot)
+    console.print(
+        f"\n  [green]✓[/green] Reusing [bold]{len(ballots)}[/bold] ballot(s) "
+        "from the previous election."
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -286,11 +330,7 @@ def select_system():
     console.print(table)
 
     while True:
-        try:
-            choice = IntPrompt.ask("  Choose a system", default=1)
-        except (EOFError, KeyboardInterrupt):
-            return None
-
+        choice = IntPrompt.ask("  Choose a system", default=1)
         if choice == 0:
             return None
         if 1 <= choice <= len(_SYSTEMS):
@@ -344,15 +384,9 @@ def setup_candidates() -> list:
 
     candidates: list[Candidate] = []
     while True:
-        try:
-            entry = Prompt.ask(
-                f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
-            ).strip()
-        except (EOFError, KeyboardInterrupt):
-            if len(candidates) >= 2:
-                break
-            console.print("  [yellow]⚠[/yellow]  Need at least 2 candidates.")
-            continue
+        entry = Prompt.ask(
+            f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
+        ).strip()
 
         if entry.lower() == "done":
             if len(candidates) < 2:
@@ -374,7 +408,9 @@ def setup_candidates() -> list:
             generated = _generate_candidates(n, candidates)
             for c in generated:
                 candidates.append(c)
-                console.print(f"  [green]✓[/green] Generated: [cyan]{c}[/cyan]")
+                console.print(
+                    f"  [green]✓[/green] Generated: {_styled(str(c), 'cyan')}"
+                )
             console.print(
                 f"  [bold green]{len(generated)} candidate(s) added.[/bold green]"
             )
@@ -389,11 +425,13 @@ def setup_candidates() -> list:
 
         c = Candidate(parts[0], parts[1])
         if any(x.name == c.name for x in candidates):
-            console.print(f"  [yellow]⚠[/yellow]  '{c.name}' is already in the list.")
+            console.print(
+                f"  [yellow]⚠[/yellow]  '{_styled(c.name)}' is already in the list."
+            )
             continue
 
         candidates.append(c)
-        console.print(f"  [green]✓[/green] Added: [cyan]{c}[/cyan]")
+        console.print(f"  [green]✓[/green] Added: {_styled(str(c), 'cyan')}")
 
     console.print(
         f"\n  [bold green]{len(candidates)} candidates registered.[/bold green]"
@@ -407,8 +445,21 @@ def _setup_ams(candidates: list) -> AMSElection:
     console.print(
         "\n[dim]AMS splits seats between constituency FPTP winners and proportional party lists.[/dim]"
     )
-    con_seats = IntPrompt.ask("  Constituency seats", default=max(1, n // 2))
-    list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
+    while True:
+        con_seats = IntPrompt.ask("  Constituency seats", default=max(1, n // 2))
+        if 0 <= con_seats <= n:
+            break
+        console.print(f"  [yellow]⚠[/yellow]  Enter a number between 0 and {n}.")
+
+    # At least one seat must be filled overall
+    min_list_seats = 0 if con_seats else 1
+    while True:
+        list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
+        if list_seats >= min_list_seats:
+            break
+        console.print(
+            f"  [yellow]⚠[/yellow]  Enter a number of at least {min_list_seats}."
+        )
 
     parties = sorted({c.party for c in candidates})
     party_lists: dict[str, list] = {}
@@ -420,15 +471,12 @@ def _setup_ams(candidates: list) -> AMSElection:
     )
 
     for party in parties:
-        console.print(f"  [cyan]{party}[/cyan] list:")
+        console.print(f"  {_styled(party, 'cyan')} list:")
         plist: list[Candidate] = []
         while True:
-            try:
-                entry = Prompt.ask(
-                    f"    List candidate {len(plist) + 1}  [dim](or done)[/dim]"
-                ).strip()
-            except (EOFError, KeyboardInterrupt):
-                break
+            entry = Prompt.ask(
+                f"    List candidate {len(plist) + 1}  [dim](or done)[/dim]"
+            ).strip()
 
             if entry.lower() == "done":
                 break
@@ -441,11 +489,30 @@ def _setup_ams(candidates: list) -> AMSElection:
                 )
                 continue
             lc = Candidate(parts[0], parts[1])
+            if lc in plist:
+                console.print(
+                    f"    [yellow]⚠[/yellow]  '{_styled(lc.name)}' is already in the list."
+                )
+                continue
             plist.append(lc)
             console.print(
-                f"    [green]✓[/green] Added list candidate: [cyan]{lc}[/cyan]"
+                f"    [green]✓[/green] Added list candidate: {_styled(str(lc), 'cyan')}"
             )
         party_lists[party] = plist
+
+    # Warn when the lists are too short to fill the top-up seats
+    available = len({c for plist in party_lists.values() for c in plist})
+    short = [p for p in parties if len(party_lists[p]) < list_seats]
+    if available < list_seats:
+        console.print(
+            f"  [yellow]⚠[/yellow]  Only {available} list candidate(s) for {list_seats} "
+            f"list seat(s): at least {list_seats - available} will stay unfilled."
+        )
+    elif short:
+        console.print(
+            f"  [yellow]⚠[/yellow]  Some of the {list_seats} list seat(s) may stay "
+            f"unfilled. Short lists: {_styled(', '.join(short))}."
+        )
 
     total_seats = con_seats + list_seats
     return AMSElection(
@@ -459,6 +526,13 @@ def _setup_ams(candidates: list) -> AMSElection:
 # ─────────────────────────────────────────────────────────────────────────────
 # Voting loop
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+def _current_ballots(system) -> list:
+    """Return the ballots cast in the current round (all ballots unless Two-Round)."""
+    if isinstance(system, TwoRoundElection):
+        return system.round1_ballots if system.round == 1 else system.round2_ballots
+    return system.ballots
 
 
 def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
@@ -482,52 +556,42 @@ def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
 
     while True:
         console.print(
-            f"  [dim]Ballots cast:[/dim] [bold]{system.ballot_count}[/bold]"
+            f"  [dim]Ballots cast:[/dim] [bold]{len(_current_ballots(system))}[/bold]"
             "    [[bold cyan]v[/bold cyan]] Cast vote"
             "    [[bold cyan]s[/bold cyan]] Simulate N votes"
             "    [[bold cyan]r[/bold cyan]] Running tally"
             "    [[bold cyan]d[/bold cyan]] Done"
         )
-        try:
-            action = (
-                Prompt.ask("  Action", choices=["v", "s", "r", "d"], default="v")
-                .strip()
-                .lower()
-            )
-        except (EOFError, KeyboardInterrupt):
-            break
+        action = (
+            Prompt.ask("  Action", choices=["v", "s", "r", "d"], default="v")
+            .strip()
+            .lower()
+        )
 
         if action == "v":
-            try:
-                count = IntPrompt.ask("  How many ballots to cast", default=1)
-                if count < 1:
-                    console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
-                    continue
-            except (ValueError, EOFError):
-                console.print("  [yellow]⚠[/yellow]  Invalid number.")
+            count = IntPrompt.ask("  How many ballots to cast", default=1)
+            if count < 1:
+                console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
                 continue
 
             _cast_manual_ballot(system, candidates, count)
 
         elif action == "s":
-            try:
-                n = IntPrompt.ask("  Votes to simulate", default=10)
-                if n > 0:
-                    _simulate_votes(system, candidates, n)
-                    console.print(
-                        f"  [green]✓[/green] Simulated [bold]{n}[/bold] votes. "
-                        f"Total: [bold]{system.ballot_count}[/bold]"
-                    )
-                else:
-                    console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
-            except (ValueError, EOFError):
-                console.print("  [yellow]⚠[/yellow]  Invalid number.")
+            n = IntPrompt.ask("  Votes to simulate", default=10)
+            if n > 0:
+                _simulate_votes(system, candidates, n)
+                console.print(
+                    f"  [green]✓[/green] Simulated [bold]{n}[/bold] votes. "
+                    f"Total: [bold]{len(_current_ballots(system))}[/bold]"
+                )
+            else:
+                console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
 
         elif action == "r":
             _running_tally(system, candidates)
 
         elif action == "d":
-            if system.ballot_count == 0:
+            if not _current_ballots(system):
                 console.print(
                     "  [yellow]⚠[/yellow]  No ballots cast yet — please cast at least one."
                 )
@@ -546,23 +610,20 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
     if bt == BallotType.SINGLE:
         console.print("\n  [bold]Candidates:[/bold]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
-            try:
-                choice = IntPrompt.ask("  Enter candidate number")
-                if 1 <= choice <= len(candidates):
-                    for _ in range(count):
-                        system.cast_ballot(candidates[choice - 1])
-                    console.print(
-                        f"  [green]✓[/green] Voted for [cyan]{candidates[choice - 1]}[/cyan]{times}"
-                    )
-                    return
+            choice = IntPrompt.ask("  Enter candidate number")
+            if 1 <= choice <= len(candidates):
+                chosen = candidates[choice - 1]
+                for _ in range(count):
+                    system.cast_ballot(chosen)
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Enter a number between 1 and {len(candidates)}."
+                    f"  [green]✓[/green] Voted for {_styled(str(chosen), 'cyan')}{times}"
                 )
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
                 return
+            console.print(
+                f"  [yellow]⚠[/yellow]  Enter a number between 1 and {len(candidates)}."
+            )
 
     # ── RANKED ───────────────────────────────────────────────────────────────
     elif bt == BallotType.RANKED:
@@ -571,7 +632,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         )
         console.print("  [dim]You may rank all or just some. E.g., '2,1,3'[/dim]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
             try:
                 raw = Prompt.ask("  Your ranking").strip()
@@ -585,14 +646,13 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 ranking = [candidates[i - 1] for i in indices]
                 for _ in range(count):
                     system.cast_ballot(ranking)
-                arrow = " → ".join(f"[cyan]{c.name}[/cyan]" for c in ranking)
+                arrow = " → ".join(_styled(c.name, "cyan") for c in ranking)
                 console.print(f"  [green]✓[/green] Recorded: {arrow}{times}")
                 return
-            except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            except ValueError as exc:
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Invalid ranking ({exc}). Try again."
+                    f"  [yellow]⚠[/yellow]  Invalid ranking ({_styled(str(exc))}). Try again."
                 )
-                return
 
     # ── APPROVAL ─────────────────────────────────────────────────────────────
     elif bt == BallotType.APPROVAL:
@@ -601,7 +661,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         )
         console.print("  [dim]E.g., '1,3'[/dim]")
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         while True:
             try:
                 raw = Prompt.ask("  Your approvals").strip()
@@ -614,16 +674,15 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 for _ in range(count):
                     system.cast_ballot(approved)
                 labels = ", ".join(
-                    f"[cyan]{c.name}[/cyan]"
+                    _styled(c.name, "cyan")
                     for c in sorted(approved, key=lambda x: x.name)
                 )
                 console.print(f"  [green]✓[/green] Approved: {labels}{times}")
                 return
-            except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            except ValueError as exc:
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Invalid input ({exc}). Use comma-separated numbers."
+                    f"  [yellow]⚠[/yellow]  Invalid input ({_styled(str(exc))}). Use comma-separated numbers."
                 )
-                return
 
     # ── AMS ──────────────────────────────────────────────────────────────────
     elif bt == BallotType.AMS:
@@ -632,41 +691,33 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
             "\n  [bold]Constituency vote[/bold] — choose your local candidate:"
         )
         for i, c in enumerate(candidates, 1):
-            console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
+            console.print(f"    [bold]{i}.[/bold] {_styled(str(c), 'cyan')}")
         con_cand = None
         while con_cand is None:
-            try:
-                choice = IntPrompt.ask("  Candidate number")
-                if 1 <= choice <= len(candidates):
-                    con_cand = candidates[choice - 1]
-                else:
-                    console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(candidates)}.")
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
-                return
+            choice = IntPrompt.ask("  Candidate number")
+            if 1 <= choice <= len(candidates):
+                con_cand = candidates[choice - 1]
+            else:
+                console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(candidates)}.")
 
         # Party vote
         parties = sorted({c.party for c in candidates})
         console.print("\n  [bold]Party vote[/bold] — choose a party:")
         for i, party in enumerate(parties, 1):
-            console.print(f"    [bold]{i}.[/bold] {party}")
+            console.print(f"    [bold]{i}.[/bold] {_styled(party)}")
         party_name = None
         while party_name is None:
-            try:
-                pchoice = IntPrompt.ask("  Party number")
-                if 1 <= pchoice <= len(parties):
-                    party_name = parties[pchoice - 1]
-                else:
-                    console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(parties)}.")
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
-                return
+            pchoice = IntPrompt.ask("  Party number")
+            if 1 <= pchoice <= len(parties):
+                party_name = parties[pchoice - 1]
+            else:
+                console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(parties)}.")
 
         for _ in range(count):
             system.cast_ballot(con_cand, party_name)
         console.print(
-            f"  [green]✓[/green] Constituency: [cyan]{con_cand.name}[/cyan]  │  "
-            f"Party: [cyan]{party_name}[/cyan]{times}"
+            f"  [green]✓[/green] Constituency: {_styled(con_cand.name, 'cyan')}  │  "
+            f"Party: {_styled(party_name, 'cyan')}{times}"
         )
 
 
@@ -695,12 +746,13 @@ def _simulate_votes(system, candidates: list, n: int) -> None:
 
 
 def _running_tally(system, candidates: list) -> None:
-    """Print a live tally of ballots cast so far."""
+    """Print a live tally of ballots cast so far in the current round."""
     bt = system.ballot_type
-    total = system.ballot_count
+    ballots = _current_ballots(system)
+    total = len(ballots)
 
     if bt == BallotType.SINGLE:
-        counts = Counter(b.name for b in system.ballots)
+        counts = Counter(b.name for b in ballots)
         tbl = Table(
             title=f"Running Tally  ({total} ballots)",
             box=box.ROUNDED,
@@ -713,12 +765,12 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.RANKED:
         first: Counter = Counter()
-        for ballot in system.ballots:
+        for ballot in ballots:
             if ballot:
                 first[ballot[0].name] += 1
         tbl = Table(
@@ -733,12 +785,12 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = first.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.APPROVAL:
         counts: Counter = Counter()
-        for approved in system.ballots:
+        for approved in ballots:
             for c in approved:
                 counts[c.name] += 1
         tbl = Table(
@@ -753,13 +805,13 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            tbl.add_row(c.name, c.party, str(v), pct)
+            tbl.add_row(_styled(c.name), _styled(c.party), str(v), pct)
         console.print(tbl)
 
     elif bt == BallotType.AMS:
         con_counts: Counter = Counter()
         party_counts: Counter = Counter()
-        for ballot in system.ballots:
+        for ballot in ballots:
             con_cand, party = ballot[0], ballot[1]
             if con_cand:
                 con_counts[con_cand.name] += 1
@@ -776,7 +828,7 @@ def _running_tally(system, candidates: list) -> None:
         for c in candidates:
             v = con_counts.get(c.name, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            con_tbl.add_row(c.name, str(v), pct)
+            con_tbl.add_row(_styled(c.name), str(v), pct)
         console.print(con_tbl)
 
         party_tbl = Table(title="Party Votes", box=box.ROUNDED, header_style="bold")
@@ -786,7 +838,7 @@ def _running_tally(system, candidates: list) -> None:
         for party in sorted({c.party for c in candidates}):
             v = party_counts.get(party, 0)
             pct = f"{v / total:.1%}" if total else "—"
-            party_tbl.add_row(party, str(v), pct)
+            party_tbl.add_row(_styled(party), str(v), pct)
         console.print(party_tbl)
 
 
@@ -798,7 +850,8 @@ def _running_tally(system, candidates: list) -> None:
 def _two_round_flow(system, candidates: list) -> None:
     """Handle the complete Two-Round election, including optional runoff."""
     # ── Round 1 ─────────────────────────────────────────────────────────────
-    voting_loop(system, candidates, label="ROUND 1 — VOTING")
+    if not system.ballots:
+        voting_loop(system, candidates, label="ROUND 1 — VOTING")
     r1 = system.finalize_round1()
 
     console.print()
@@ -810,7 +863,7 @@ def _two_round_flow(system, candidates: list) -> None:
         r1.total_ballots,
         title="Round 1",
     )
-    console.print(f"\n  [dim]{r1.message}[/dim]")
+    console.print(f"\n  {_styled(r1.message, 'dim')}")
 
     if not r1.needs_runoff:
         # Direct majority — show full result panel and return
@@ -819,7 +872,7 @@ def _two_round_flow(system, candidates: list) -> None:
 
     # ── Announce runoff ──────────────────────────────────────────────────────
     names_str = "  vs.  ".join(
-        f"[bold cyan]{c}[/bold cyan]" for c in r1.runoff_candidates
+        _styled(str(c), "bold cyan") for c in r1.runoff_candidates
     )
     console.print()
     console.print(
