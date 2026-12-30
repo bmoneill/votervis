@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable
 
 if TYPE_CHECKING:
     from candidate import Candidate
@@ -16,6 +16,17 @@ class BallotType(str, Enum):
     RANKED = "ranked"  # ordered preference list (RCV, STV, Borda, Condorcet)
     APPROVAL = "approval"  # a set of approved candidates (Approval Voting)
     AMS = "ams"  # constituency vote + party vote (AMS)
+
+
+def name_order(name: str) -> tuple[str, str]:
+    """Sort key for alphabetical tiebreaks: ignores case unless names match."""
+    return (name.casefold(), name)
+
+
+def tiebreak_note(prize: str, names: Iterable[str]) -> str:
+    """Say that a tie for *prize* between *names* was broken alphabetically."""
+    tied = ", ".join(sorted(names, key=name_order))
+    return f"Tie for {prize} ({tied}) broken alphabetically"
 
 
 class ElectionSystem(ABC):

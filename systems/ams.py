@@ -10,7 +10,7 @@ from collections import Counter
 
 from candidate import Candidate
 from result import ElectionResult
-from systems.base import BallotType, ElectionSystem
+from systems.base import BallotType, ElectionSystem, name_order, tiebreak_note
 
 
 class AdditionalMemberSystem(ElectionSystem):
@@ -23,9 +23,13 @@ class AdditionalMemberSystem(ElectionSystem):
 
     Constituency seats are awarded by FPTP (highest vote-getters win).
     Party list seats are allocated using D'Hondt to compensate parties
-    under-represented after the constituency round. Candidates are drawn
-    from party lists in ranked order, skipping anyone already elected
-    via a constituency seat.
+    under-represented after the constituency round. A party that wins more
+    constituencies than its proportional share keeps them, leaving fewer
+    list seats for the others, so the total never exceeds the seats
+    available. Candidates are drawn from party lists in ranked order,
+    skipping anyone already elected via a constituency seat. Seats a party
+    has too few list candidates to fill stay empty. Ties for a seat are
+    broken alphabetically by candidate or party name.
     """
 
     name = "Additional Member System"
@@ -53,11 +57,18 @@ class AdditionalMemberSystem(ElectionSystem):
         party_lists : dict[str, list[Candidate]] | None
             Mapping of party name → ordered list of candidates (most
             preferred first) used for top-up list allocation.
+
+        Raises
+        ------
+        ValueError
+            If constituency_seats is negative or more than seats.
         """
         super().__init__(candidates, seats=seats)
         self.constituency_seats = (
             constituency_seats if constituency_seats is not None else seats // 2
         )
+        if not 0 <= self.constituency_seats <= self.seats:
+            raise ValueError("Constituency seats must be between 0 and total seats.")
         self.list_seats = self.seats - self.constituency_seats
         self.party_lists = party_lists or {}
 
@@ -97,7 +108,8 @@ class AdditionalMemberSystem(ElectionSystem):
 
         The returned result object has two dynamic attributes added:
             result.party_votes        — dict[party_name → vote_count]
-            result.dhondt_allocation  — dict[party_name → total_seats_allocated]
+            result.dhondt_allocation  — dict[party_name → total_seats_allocated],
+                                        including constituency seats won
         """
         if not self.ballots:
             return ElectionResult(
@@ -116,51 +128,86 @@ class AdditionalMemberSystem(ElectionSystem):
         # ------------------------------------------------------------------ #
         cand_counts = Counter(self.constituency_ballots)
         sorted_cands = sorted(
-            self.candidates, key=lambda c: (-cand_counts.get(c, 0), c.name)
+            self.candidates,
+            key=lambda c: (-cand_counts.get(c, 0), name_order(c.name)),
         )
         constituency_winners = sorted_cands[: self.constituency_seats]
+        tiebreaks = []
+
+        # A tie matters only if it left someone without a seat
+        if constituency_winners:
+            cutoff = cand_counts[constituency_winners[-1]]
+            losers = sorted_cands[self.constituency_seats :]
+            if any(cand_counts[c] == cutoff for c in losers):
+                tied = [c.name for c in sorted_cands if cand_counts[c] == cutoff]
+                tiebreaks.append(tiebreak_note("a constituency seat", tied))
 
         # ------------------------------------------------------------------ #
         # Step 2: Party vote counts
+        # Parties that won a constituency are included even with no party votes.
         # ------------------------------------------------------------------ #
         party_counts = Counter(self.party_ballots)
-        all_parties = sorted(party_counts.keys())
+        constituency_won_by_party = Counter(c.party for c in constituency_winners)
+        all_parties = sorted(
+            party_counts.keys() | constituency_won_by_party.keys(), key=name_order
+        )
 
         # ------------------------------------------------------------------ #
-        # Step 3: D'Hondt allocation for *total* seats
-        # Each round awards one seat to the party with the highest quotient
+        # Step 3: D'Hondt allocation of the list seats
+        # Each party starts from its constituency seats. Each round awards one
+        # list seat to the party with the highest quotient
         # votes / (seats_so_far + 1).
         # ------------------------------------------------------------------ #
-        allocation = {p: 0 for p in all_parties}
-        for _ in range(self.seats):
-            if not all_parties:
-                break
+        allocation = {p: constituency_won_by_party[p] for p in all_parties}
+        for _ in range(self.list_seats):
             quotients = {p: party_counts[p] / (allocation[p] + 1) for p in all_parties}
-            winner_party = max(quotients, key=lambda p: (quotients[p], p))
+            winner_party = min(quotients, key=lambda p: (-quotients[p], name_order(p)))
             allocation[winner_party] += 1
+
+        # Quotients only fall, so a tie decided a seat only if some party is still
+        # waiting on the quotient that won the last one
+        if self.list_seats > 0:
+            cutoff = quotients[winner_party]
+            waiting = [
+                p
+                for p in all_parties
+                if party_counts[p] / (allocation[p] + 1) == cutoff
+            ]
+            if waiting:
+                seated = [
+                    p
+                    for p in all_parties
+                    if allocation[p] > constituency_won_by_party[p]
+                    and party_counts[p] / allocation[p] == cutoff
+                ]
+                tiebreaks.append(tiebreak_note("a list seat", seated + waiting))
 
         # ------------------------------------------------------------------ #
         # Step 4: Assign list seats
         # Each party gets (D'Hondt allocation − constituency seats already won).
         # Candidates are drawn from the party list, skipping any already elected.
         # ------------------------------------------------------------------ #
-        constituency_won_by_party = Counter(c.party for c in constituency_winners)
         list_winners = []
+        unfilled = {}  # party name → list seats left empty
         seat_types = {c.name: "constituency" for c in constituency_winners}
         elected_names = {c.name for c in constituency_winners}
 
         for party in all_parties:
-            deserved = allocation[party]
-            already_won = constituency_won_by_party.get(party, 0)
-            list_seats_for_party = max(0, deserved - already_won)
+            list_seats_for_party = allocation[party] - constituency_won_by_party[party]
 
             party_list = self.party_lists.get(party, [])
-            eligible = [c for c in party_list if c.name not in elected_names]
-
-            for c in eligible[:list_seats_for_party]:
+            for c in party_list:
+                if list_seats_for_party == 0:
+                    break
+                if c.name in elected_names:
+                    continue
                 list_winners.append(c)
                 seat_types[c.name] = "list"
                 elected_names.add(c.name)
+                list_seats_for_party -= 1
+
+            if list_seats_for_party > 0:
+                unfilled[party] = list_seats_for_party
 
         # ------------------------------------------------------------------ #
         # Build summary message
@@ -184,6 +231,17 @@ class AdditionalMemberSystem(ElectionSystem):
             f"{len(list_winners)} list seat(s) allocated by D'Hondt. "
             f"Party allocation — {alloc_summary}."
         )
+        if len(constituency_winners) < self.constituency_seats:
+            empty = self.constituency_seats - len(constituency_winners)
+            message += f" {empty} constituency seat(s) unfilled: too few candidates."
+        if unfilled:
+            shortfalls = ", ".join(f"{p}: {n}" for p, n in unfilled.items())
+            message += (
+                f" {sum(unfilled.values())} list seat(s) unfilled: "
+                f"party list too short ({shortfalls})."
+            )
+        for tie in tiebreaks:
+            message += f" {tie}."
 
         result = ElectionResult(
             system_name=self.name,
