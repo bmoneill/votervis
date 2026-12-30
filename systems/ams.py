@@ -196,15 +196,18 @@ class AdditionalMemberSystem(ElectionSystem):
             list_seats_for_party = allocation[party] - constituency_won_by_party[party]
 
             party_list = self.party_lists.get(party, [])
-            eligible = [c for c in party_list if c.name not in elected_names]
-
-            for c in eligible[:list_seats_for_party]:
+            for c in party_list:
+                if list_seats_for_party == 0:
+                    break
+                if c.name in elected_names:
+                    continue
                 list_winners.append(c)
                 seat_types[c.name] = "list"
                 elected_names.add(c.name)
+                list_seats_for_party -= 1
 
-            if len(eligible) < list_seats_for_party:
-                unfilled[party] = list_seats_for_party - len(eligible)
+            if list_seats_for_party > 0:
+                unfilled[party] = list_seats_for_party
 
         # ------------------------------------------------------------------ #
         # Build summary message
