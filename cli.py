@@ -460,6 +460,13 @@ def _setup_ams(candidates: list) -> AMSElection:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _current_ballots(system) -> list:
+    """Return the ballots cast in the current round (all ballots unless Two-Round)."""
+    if isinstance(system, TwoRoundElection):
+        return system.round1_ballots if system.round == 1 else system.round2_ballots
+    return system.ballots
+
+
 def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
     """
     Interactive voting loop.  Returns when the user selects 'd' (done).
@@ -481,7 +488,7 @@ def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
 
     while True:
         console.print(
-            f"  [dim]Ballots cast:[/dim] [bold]{system.ballot_count}[/bold]"
+            f"  [dim]Ballots cast:[/dim] [bold]{len(_current_ballots(system))}[/bold]"
             "    [[bold cyan]v[/bold cyan]] Cast vote"
             "    [[bold cyan]s[/bold cyan]] Simulate N votes"
             "    [[bold cyan]r[/bold cyan]] Running tally"
@@ -507,7 +514,7 @@ def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
                 _simulate_votes(system, candidates, n)
                 console.print(
                     f"  [green]✓[/green] Simulated [bold]{n}[/bold] votes. "
-                    f"Total: [bold]{system.ballot_count}[/bold]"
+                    f"Total: [bold]{len(_current_ballots(system))}[/bold]"
                 )
             else:
                 console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
@@ -516,7 +523,7 @@ def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
             _running_tally(system, candidates)
 
         elif action == "d":
-            if system.ballot_count == 0:
+            if not _current_ballots(system):
                 console.print(
                     "  [yellow]⚠[/yellow]  No ballots cast yet — please cast at least one."
                 )
@@ -671,12 +678,13 @@ def _simulate_votes(system, candidates: list, n: int) -> None:
 
 
 def _running_tally(system, candidates: list) -> None:
-    """Print a live tally of ballots cast so far."""
+    """Print a live tally of ballots cast so far in the current round."""
     bt = system.ballot_type
-    total = system.ballot_count
+    ballots = _current_ballots(system)
+    total = len(ballots)
 
     if bt == BallotType.SINGLE:
-        counts = Counter(b.name for b in system.ballots)
+        counts = Counter(b.name for b in ballots)
         tbl = Table(
             title=f"Running Tally  ({total} ballots)",
             box=box.ROUNDED,
@@ -694,7 +702,7 @@ def _running_tally(system, candidates: list) -> None:
 
     elif bt == BallotType.RANKED:
         first: Counter = Counter()
-        for ballot in system.ballots:
+        for ballot in ballots:
             if ballot:
                 first[ballot[0].name] += 1
         tbl = Table(
@@ -714,7 +722,7 @@ def _running_tally(system, candidates: list) -> None:
 
     elif bt == BallotType.APPROVAL:
         counts: Counter = Counter()
-        for approved in system.ballots:
+        for approved in ballots:
             for c in approved:
                 counts[c.name] += 1
         tbl = Table(
@@ -735,7 +743,7 @@ def _running_tally(system, candidates: list) -> None:
     elif bt == BallotType.AMS:
         con_counts: Counter = Counter()
         party_counts: Counter = Counter()
-        for ballot in system.ballots:
+        for ballot in ballots:
             con_cand, party = ballot[0], ballot[1]
             if con_cand:
                 con_counts[con_cand.name] += 1
