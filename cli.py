@@ -873,6 +873,11 @@ def _two_round_flow(system, candidates: list) -> None:
         voting_loop(system, candidates, label="ROUND 1 — VOTING")
     r1 = system.finalize_round1()
 
+    if not r1.needs_runoff:
+        # Direct majority — show full result panel and return
+        display_results(r1, system)
+        return
+
     console.print()
     console.print(Rule("[bold]Round 1 Results[/bold]", style="yellow"))
     _vote_table(
@@ -883,11 +888,6 @@ def _two_round_flow(system, candidates: list) -> None:
         title="Round 1",
     )
     console.print(f"\n  {_styled(r1.message, 'dim')}")
-
-    if not r1.needs_runoff:
-        # Direct majority — show full result panel and return
-        display_results(r1, system)
-        return
 
     # ── Announce runoff ──────────────────────────────────────────────────────
     names_str = "  vs.  ".join(

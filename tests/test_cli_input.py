@@ -199,6 +199,13 @@ def test_generate_warns_when_names_run_out(feed, monkeypatch, capsys):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def test_outright_majority_shows_round_1_once(feed, capsys):
+    feed(["v", "3", "1", "d"])
+    system = TwoRoundElection([ALICE, BOB])
+    cli._two_round_flow(system, system.candidates)
+    assert capsys.readouterr().out.count("Round 1 ") == 1
+
+
 def test_runoff_needs_its_own_ballots(feed, results, capsys):
     round1 = ["v", "1", "1", "v", "1", "2", "v", "1", "3", "d"]
     feed([*round1, "d", "v", "3", "2", "r", "s", "2", "d"])
