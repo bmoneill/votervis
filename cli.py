@@ -222,13 +222,20 @@ def run_cli() -> None:
         )
     )
 
+    try:
+        _election_loop()
+    except EOFError:
+        # End of input (Ctrl-D or exhausted piped input) quits from any prompt
+        console.print()
+    console.print("\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n")
+
+
+def _election_loop() -> None:
+    """Run elections until the user chooses to quit."""
     while True:
         system_class = select_system()
         if system_class is None:
-            console.print(
-                "\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n"
-            )
-            break
+            return
 
         candidates = setup_candidates()
 
@@ -256,10 +263,7 @@ def run_cli() -> None:
 
         console.print()
         if not Confirm.ask("[bold]Run another election?[/bold]", default=True):
-            console.print(
-                "\n[bold cyan]Thanks for using VOTERVIS. Goodbye![/bold cyan]\n"
-            )
-            break
+            return
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -289,11 +293,7 @@ def select_system():
     console.print(table)
 
     while True:
-        try:
-            choice = IntPrompt.ask("  Choose a system", default=1)
-        except (EOFError, KeyboardInterrupt):
-            return None
-
+        choice = IntPrompt.ask("  Choose a system", default=1)
         if choice == 0:
             return None
         if 1 <= choice <= len(_SYSTEMS):
@@ -347,15 +347,9 @@ def setup_candidates() -> list:
 
     candidates: list[Candidate] = []
     while True:
-        try:
-            entry = Prompt.ask(
-                f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
-            ).strip()
-        except (EOFError, KeyboardInterrupt):
-            if len(candidates) >= 2:
-                break
-            console.print("  [yellow]⚠[/yellow]  Need at least 2 candidates.")
-            continue
+        entry = Prompt.ask(
+            f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
+        ).strip()
 
         if entry.lower() == "done":
             if len(candidates) < 2:
@@ -426,12 +420,9 @@ def _setup_ams(candidates: list) -> AMSElection:
         console.print(f"  [cyan]{party}[/cyan] list:")
         plist: list[Candidate] = []
         while True:
-            try:
-                entry = Prompt.ask(
-                    f"    List candidate {len(plist) + 1}  [dim](or done)[/dim]"
-                ).strip()
-            except (EOFError, KeyboardInterrupt):
-                break
+            entry = Prompt.ask(
+                f"    List candidate {len(plist) + 1}  [dim](or done)[/dim]"
+            ).strip()
 
             if entry.lower() == "done":
                 break
@@ -491,40 +482,30 @@ def voting_loop(system, candidates: list, label: str = "VOTING") -> None:
             "    [[bold cyan]r[/bold cyan]] Running tally"
             "    [[bold cyan]d[/bold cyan]] Done"
         )
-        try:
-            action = (
-                Prompt.ask("  Action", choices=["v", "s", "r", "d"], default="v")
-                .strip()
-                .lower()
-            )
-        except (EOFError, KeyboardInterrupt):
-            break
+        action = (
+            Prompt.ask("  Action", choices=["v", "s", "r", "d"], default="v")
+            .strip()
+            .lower()
+        )
 
         if action == "v":
-            try:
-                count = IntPrompt.ask("  How many ballots to cast", default=1)
-                if count < 1:
-                    console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
-                    continue
-            except (ValueError, EOFError):
-                console.print("  [yellow]⚠[/yellow]  Invalid number.")
+            count = IntPrompt.ask("  How many ballots to cast", default=1)
+            if count < 1:
+                console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
                 continue
 
             _cast_manual_ballot(system, candidates, count)
 
         elif action == "s":
-            try:
-                n = IntPrompt.ask("  Votes to simulate", default=10)
-                if n > 0:
-                    _simulate_votes(system, candidates, n)
-                    console.print(
-                        f"  [green]✓[/green] Simulated [bold]{n}[/bold] votes. "
-                        f"Total: [bold]{system.ballot_count}[/bold]"
-                    )
-                else:
-                    console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
-            except (ValueError, EOFError):
-                console.print("  [yellow]⚠[/yellow]  Invalid number.")
+            n = IntPrompt.ask("  Votes to simulate", default=10)
+            if n > 0:
+                _simulate_votes(system, candidates, n)
+                console.print(
+                    f"  [green]✓[/green] Simulated [bold]{n}[/bold] votes. "
+                    f"Total: [bold]{system.ballot_count}[/bold]"
+                )
+            else:
+                console.print("  [yellow]⚠[/yellow]  Enter a positive number.")
 
         elif action == "r":
             _running_tally(system, candidates)
@@ -551,21 +532,17 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
         for i, c in enumerate(candidates, 1):
             console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
         while True:
-            try:
-                choice = IntPrompt.ask("  Enter candidate number")
-                if 1 <= choice <= len(candidates):
-                    for _ in range(count):
-                        system.cast_ballot(candidates[choice - 1])
-                    console.print(
-                        f"  [green]✓[/green] Voted for [cyan]{candidates[choice - 1]}[/cyan]{times}"
-                    )
-                    return
+            choice = IntPrompt.ask("  Enter candidate number")
+            if 1 <= choice <= len(candidates):
+                for _ in range(count):
+                    system.cast_ballot(candidates[choice - 1])
                 console.print(
-                    f"  [yellow]⚠[/yellow]  Enter a number between 1 and {len(candidates)}."
+                    f"  [green]✓[/green] Voted for [cyan]{candidates[choice - 1]}[/cyan]{times}"
                 )
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
                 return
+            console.print(
+                f"  [yellow]⚠[/yellow]  Enter a number between 1 and {len(candidates)}."
+            )
 
     # ── RANKED ───────────────────────────────────────────────────────────────
     elif bt == BallotType.RANKED:
@@ -591,7 +568,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 arrow = " → ".join(f"[cyan]{c.name}[/cyan]" for c in ranking)
                 console.print(f"  [green]✓[/green] Recorded: {arrow}{times}")
                 return
-            except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            except ValueError as exc:
                 console.print(
                     f"  [yellow]⚠[/yellow]  Invalid ranking ({exc}). Try again."
                 )
@@ -622,7 +599,7 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 )
                 console.print(f"  [green]✓[/green] Approved: {labels}{times}")
                 return
-            except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            except ValueError as exc:
                 console.print(
                     f"  [yellow]⚠[/yellow]  Invalid input ({exc}). Use comma-separated numbers."
                 )
@@ -638,15 +615,11 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
             console.print(f"    [bold]{i}.[/bold] [cyan]{c}[/cyan]")
         con_cand = None
         while con_cand is None:
-            try:
-                choice = IntPrompt.ask("  Candidate number")
-                if 1 <= choice <= len(candidates):
-                    con_cand = candidates[choice - 1]
-                else:
-                    console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(candidates)}.")
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
-                return
+            choice = IntPrompt.ask("  Candidate number")
+            if 1 <= choice <= len(candidates):
+                con_cand = candidates[choice - 1]
+            else:
+                console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(candidates)}.")
 
         # Party vote
         parties = sorted({c.party for c in candidates})
@@ -655,15 +628,11 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
             console.print(f"    [bold]{i}.[/bold] {party}")
         party_name = None
         while party_name is None:
-            try:
-                pchoice = IntPrompt.ask("  Party number")
-                if 1 <= pchoice <= len(parties):
-                    party_name = parties[pchoice - 1]
-                else:
-                    console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(parties)}.")
-            except (ValueError, EOFError, KeyboardInterrupt):
-                console.print("  [yellow]⚠[/yellow]  Invalid input.")
-                return
+            pchoice = IntPrompt.ask("  Party number")
+            if 1 <= pchoice <= len(parties):
+                party_name = parties[pchoice - 1]
+            else:
+                console.print(f"  [yellow]⚠[/yellow]  Enter 1–{len(parties)}.")
 
         for _ in range(count):
             system.cast_ballot(con_cand, party_name)
