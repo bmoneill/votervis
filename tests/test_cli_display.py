@@ -131,3 +131,52 @@ def test_matrix_header_is_truncated_before_escaping(output):
     cli.display_results(result, system)
     header = next(ln for ln in output.getvalue().splitlines() if "↓ beats →" in ln)
     assert header.split("→")[1].split() == ["Alexander", "[jr]", "Bo"]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AMS seat allocation
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _allocation_rows(dhondt, constituency, list_winners=()):
+    """Render an AMS result and return the seat allocation table's rows."""
+    winners = [*constituency, *list_winners]
+    result = ElectionResult(
+        system_name=AMSElection.name,
+        winners=winners,
+        vote_counts={},
+        total_ballots=1,
+        seats=len(winners),
+        seat_types={
+            **{c.name: "constituency" for c in constituency},
+            **{c.name: "list" for c in list_winners},
+        },
+        dhondt_allocation=dhondt,
+    )
+    buffer = cli.console.file
+    cli.display_results(result, AMSElection(winners))
+    table = buffer.getvalue().split("D'Hondt Seat Allocation")[1].split("╯")[0]
+    return [
+        [cell.strip() for cell in line.split("│")[1:-1]]
+        for line in table.splitlines()
+        if "│" in line
+    ]
+
+
+def test_ams_table_separates_constituency_and_list_seats(output):
+    a, b, c = (Candidate(n, p) for n, p in [("A", "Red"), ("B", "Red"), ("C", "Blue")])
+    assert _allocation_rows({"Blue": 1, "Red": 2}, [a], [b, c]) == [
+        ["Party", "Total", "Constituency", "List"],
+        ["Red", "2", "1", "1"],
+        ["Blue", "1", "0", "1"],
+    ]
+
+
+def test_ams_table_includes_constituency_seats_beyond_allocation(output):
+    a, b, c = (Candidate(n, p) for n, p in [("A", "Red"), ("B", "Red"), ("C", "Blue")])
+    assert _allocation_rows({"Green": 1, "Red": 1}, [a, b, c]) == [
+        ["Party", "Total", "Constituency", "List"],
+        ["Red", "2", "2", "0"],
+        ["Green", "1", "0", "1"],
+        ["Blue", "1", "1", "0"],
+    ]

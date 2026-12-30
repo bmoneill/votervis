@@ -1157,15 +1157,32 @@ def display_results(result: ElectionResult, system) -> None:
 
         dhondt = getattr(result, "dhondt_allocation", {})
         if dhondt:
+            con_seats = Counter(
+                w.party
+                for w in result.winners
+                if result.seat_types.get(w.name) == "constituency"
+            )
+            # A party can win more constituency seats than D'Hondt allocates it
+            totals = {
+                party: max(dhondt.get(party, 0), con_seats[party])
+                for party in [*dhondt, *(p for p in con_seats if p not in dhondt)]
+            }
             dt = Table(
-                title="D'Hondt List Seat Allocation",
+                title="D'Hondt Seat Allocation",
                 box=box.ROUNDED,
                 header_style="bold",
             )
             dt.add_column("Party", style="cyan")
-            dt.add_column("List Seats", justify="right")
-            for party, seats in sorted(dhondt.items(), key=lambda x: -x[1]):
-                dt.add_row(_styled(party), str(seats))
+            dt.add_column("Total", justify="right")
+            dt.add_column("Constituency", justify="right")
+            dt.add_column("List", justify="right")
+            for party, seats in sorted(totals.items(), key=lambda x: -x[1]):
+                dt.add_row(
+                    _styled(party),
+                    str(seats),
+                    str(con_seats[party]),
+                    str(seats - con_seats[party]),
+                )
             console.print(dt)
 
         con_winners = [
