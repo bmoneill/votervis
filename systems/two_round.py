@@ -134,6 +134,7 @@ class TwoRoundSystem(ElectionSystem):
         """Evaluate round-2 ballots and declare a winner.
 
         In the event of a tie both candidates are returned as winners.
+        total_ballots counts round-2 ballots only.
         """
         r2_counts = Counter(b.name for b in self.round2_ballots)
         r2_total = len(self.round2_ballots)
@@ -145,7 +146,6 @@ class TwoRoundSystem(ElectionSystem):
 
         # Reconstruct round-1 summary for the rounds list
         r1_counts = Counter(b.name for b in self.round1_ballots)
-        r1_total = len(self.round1_ballots)
         r1_vote_counts = {c.name: r1_counts.get(c.name, 0) for c in self.candidates}
         round1_summary = RoundSummary(
             round_number=1,
@@ -163,7 +163,7 @@ class TwoRoundSystem(ElectionSystem):
                 system_name=self.name,
                 winners=[],
                 vote_counts=r2_vote_counts,
-                total_ballots=r1_total + r2_total,
+                total_ballots=r2_total,
                 seats=1,
                 rounds=[round1_summary, round2_summary],
                 message="No ballots were cast in round 2.",
@@ -195,7 +195,7 @@ class TwoRoundSystem(ElectionSystem):
             system_name=self.name,
             winners=winners,
             vote_counts=r2_vote_counts,
-            total_ballots=r1_total + r2_total,
+            total_ballots=r2_total,
             seats=1,
             rounds=[round1_summary, round2_summary],
             message=message,
