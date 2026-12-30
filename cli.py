@@ -572,7 +572,6 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 console.print(
                     f"  [yellow]⚠[/yellow]  Invalid ranking ({exc}). Try again."
                 )
-                return
 
     # ── APPROVAL ─────────────────────────────────────────────────────────────
     elif bt == BallotType.APPROVAL:
@@ -603,7 +602,6 @@ def _cast_manual_ballot(system, candidates: list, count: int = 1) -> None:
                 console.print(
                     f"  [yellow]⚠[/yellow]  Invalid input ({exc}). Use comma-separated numbers."
                 )
-                return
 
     # ── AMS ──────────────────────────────────────────────────────────────────
     elif bt == BallotType.AMS:
