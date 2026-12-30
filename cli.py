@@ -409,8 +409,21 @@ def _setup_ams(candidates: list) -> AMSElection:
     console.print(
         "\n[dim]AMS splits seats between constituency FPTP winners and proportional party lists.[/dim]"
     )
-    con_seats = IntPrompt.ask("  Constituency seats", default=max(1, n // 2))
-    list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
+    while True:
+        con_seats = IntPrompt.ask("  Constituency seats", default=max(1, n // 2))
+        if 0 <= con_seats <= n:
+            break
+        console.print(f"  [yellow]⚠[/yellow]  Enter a number between 0 and {n}.")
+
+    # At least one seat must be filled overall
+    min_list_seats = 0 if con_seats else 1
+    while True:
+        list_seats = IntPrompt.ask("  List (top-up) seats", default=max(1, n // 2))
+        if list_seats >= min_list_seats:
+            break
+        console.print(
+            f"  [yellow]⚠[/yellow]  Enter a number of at least {min_list_seats}."
+        )
 
     parties = sorted({c.party for c in candidates})
     party_lists: dict[str, list] = {}
@@ -440,11 +453,30 @@ def _setup_ams(candidates: list) -> AMSElection:
                 )
                 continue
             lc = Candidate(parts[0], parts[1])
+            if lc in plist:
+                console.print(
+                    f"    [yellow]⚠[/yellow]  '{_styled(lc.name)}' is already in the list."
+                )
+                continue
             plist.append(lc)
             console.print(
                 f"    [green]✓[/green] Added list candidate: {_styled(str(lc), 'cyan')}"
             )
         party_lists[party] = plist
+
+    # Warn when the lists are too short to fill the top-up seats
+    available = len({c for plist in party_lists.values() for c in plist})
+    short = [p for p in parties if len(party_lists[p]) < list_seats]
+    if available < list_seats:
+        console.print(
+            f"  [yellow]⚠[/yellow]  Only {available} list candidate(s) for {list_seats} "
+            f"list seat(s): at least {list_seats - available} will stay unfilled."
+        )
+    elif short:
+        console.print(
+            f"  [yellow]⚠[/yellow]  Some of the {list_seats} list seat(s) may stay "
+            f"unfilled. Short lists: {_styled(', '.join(short))}."
+        )
 
     total_seats = con_seats + list_seats
     return AMSElection(
