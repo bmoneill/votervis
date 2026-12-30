@@ -164,6 +164,25 @@ def test_markup_in_party_lists_is_shown(feed, capsys):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Candidate generation
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_generate_rejects_non_decimal_digits(feed, capsys):
+    feed(["generate ²", "generate 2", "done"])
+    assert len(cli.setup_candidates()) == 2
+    assert "Use format:" in capsys.readouterr().out
+
+
+def test_generate_warns_when_names_run_out(feed, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_FIRST_NAMES", ["Ann", "Ben"])
+    monkeypatch.setattr(cli, "_LAST_NAMES", ["Lee"])
+    feed(["generate 2", "generate 3", "done"])
+    assert len(cli.setup_candidates()) == 2
+    assert capsys.readouterr().out.count("Only 0 of 3 could be generated") == 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Two-Round ballots
 # ─────────────────────────────────────────────────────────────────────────────
 

@@ -399,7 +399,7 @@ def setup_candidates() -> list:
         if (
             len(parts_gen) == 2
             and parts_gen[0] == "generate"
-            and parts_gen[1].isdigit()
+            and parts_gen[1].isdecimal()
         ):
             n = int(parts_gen[1])
             if n < 1:
@@ -414,6 +414,11 @@ def setup_candidates() -> list:
             console.print(
                 f"  [bold green]{len(generated)} candidate(s) added.[/bold green]"
             )
+            if len(generated) < n:
+                console.print(
+                    f"  [yellow]⚠[/yellow]  Only {len(generated)} of {n} could be "
+                    "generated: no unused names are left."
+                )
             continue
 
         parts = [p.strip() for p in entry.split(",", 1)]
