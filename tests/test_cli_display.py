@@ -115,6 +115,14 @@ def test_names_and_parties_are_shown_literally(output, system_class, name):
     assert "[/" not in text.replace(name, "")
 
 
+def test_empty_message_leaves_no_blank_lines(output):
+    result, system = _run(RCVElection, [Candidate("Al", "Red"), Candidate("Bo", "")])
+    assert result.message == ""
+    cli.display_results(result, system)
+    panel = output.getvalue().split("╰")[0].splitlines()
+    assert "Winner(s):" in panel[-1]
+
+
 def test_emoji_codes_are_shown_literally():
     with cli.console.capture() as capture:
         cli.console.print(cli._styled("Ann :cat:", "cyan"))

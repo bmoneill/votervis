@@ -961,6 +961,7 @@ def display_results(result: ElectionResult, system) -> None:
     console.print()
     console.print(Rule("[bold green]ELECTION RESULTS[/bold green]", style="green"))
 
+    message = f"\n\n{_styled(result.message, 'dim')}" if result.message else ""
     winner_str = (
         "  ".join(_styled(str(w), "bold green") for w in result.winners)
         or "[dim]No winner declared[/dim]"
@@ -970,8 +971,8 @@ def display_results(result: ElectionResult, system) -> None:
             f"[bold]System:[/bold]        {result.system_name}\n"
             f"[bold]Total ballots:[/bold] {result.total_ballots}\n"
             f"[bold]Seats:[/bold]         {result.seats}\n"
-            f"[bold]Winner(s):[/bold]     {winner_str}\n\n"
-            + _styled(result.message, "dim"),
+            f"[bold]Winner(s):[/bold]     {winner_str}"
+            f"{message}",
             title="[bold green]RESULT[/bold green]",
             border_style="green",
         )
