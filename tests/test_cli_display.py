@@ -86,3 +86,48 @@ def test_unknown_system_uses_generic_table(output):
     cli.display_results(system.run_election(), system)
     assert "100.0%" in output.getvalue()
     assert "Borda Count Results" not in output.getvalue()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Markup in names
+# ─────────────────────────────────────────────────────────────────────────────
+
+_NAMES = ["Al [/]", "Al [jr]", "Al [red]", "Al\\", "Al\\\\", "Al\\\\\\", "Al \\[jr]"]
+
+
+@pytest.mark.parametrize("name", _NAMES)
+@pytest.mark.parametrize("style", ["", "bold green"])
+def test_styled_shows_text_literally(output, name, style):
+    cli.console.print(cli._styled(name, style))
+    assert output.getvalue() == f"{name}\n"
+
+
+@pytest.mark.parametrize("system_class", [cls for cls, _ in _HEADINGS])
+@pytest.mark.parametrize("name", _NAMES)
+def test_names_and_parties_are_shown_literally(output, system_class, name):
+    result, system = _run(
+        system_class, [Candidate(name, f"P {name}"), Candidate("Bob", f"Q {name}")]
+    )
+    cli.display_results(result, system)
+    text = output.getvalue()
+    assert f"{name} (P {name})" in text  # winner line
+    assert f" {name} " in text.split("╯", 1)[1]  # tables
+    assert "[/" not in text.replace(name, "")
+
+
+def test_messages_and_round_notes_are_shown_literally(output):
+    result, system = _run(RCVElection, [Candidate("Al", "Red"), Candidate("Bo", "")])
+    result.message = "Message [/] \\"
+    result.rounds[0].note = "Note [/] \\"
+    cli.display_results(result, system)
+    assert "Message [/] \\ " in output.getvalue()
+    assert "Note [/] \\\n" in output.getvalue()
+
+
+def test_matrix_header_is_truncated_before_escaping(output):
+    result, system = _run(
+        CondorcetElection, [Candidate("Alexander [jr] X", "Red"), Candidate("Bo", "")]
+    )
+    cli.display_results(result, system)
+    header = next(ln for ln in output.getvalue().splitlines() if "↓ beats →" in ln)
+    assert header.split("→")[1].split() == ["Alexander", "[jr]", "Bo"]
