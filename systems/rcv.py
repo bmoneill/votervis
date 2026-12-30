@@ -7,7 +7,7 @@ until one candidate holds a majority of active votes.
 
 from candidate import Candidate
 from result import ElectionResult, RoundSummary
-from systems.base import BallotType, ElectionSystem
+from systems.base import BallotType, ElectionSystem, name_order, tiebreak_note
 
 
 class RankedChoiceVoting(ElectionSystem):
@@ -18,6 +18,7 @@ class RankedChoiceVoting(ElectionSystem):
     a majority (>50%) of first-choice votes, the candidate with the fewest
     votes is eliminated and their votes are redistributed to the next
     active preference on each ballot. Repeats until a winner emerges.
+    Ties are broken alphabetically by name: the earlier name wins or stays in.
     """
 
     name = "Ranked-Choice Voting (IRV)"
@@ -75,17 +76,17 @@ class RankedChoiceVoting(ElectionSystem):
             total_active_votes = sum(counts.values())
 
             if total_active_votes == 0:
-                # All ballots are exhausted — no majority possible
-                winner = (
-                    max(counts, key=lambda c: (counts[c], -ord(c.name[0])))
-                    if counts
-                    else None
-                )
+                # All ballots are exhausted — every candidate is tied on 0 votes
+                winner = min(counts, key=lambda c: name_order(c.name), default=None)
+                note = "All ballots exhausted."
+                if len(counts) > 1:
+                    tie = tiebreak_note("the win", (c.name for c in counts))
+                    note += f" {tie}; {winner.name} wins."
                 round_summary = RoundSummary(
                     round_number=round_num,
                     vote_counts={c.name: counts[c] for c in active_candidates},
                     elected=[winner.name] if winner else [],
-                    note="All ballots exhausted; candidate with most votes wins.",
+                    note=note,
                 )
                 rounds.append(round_summary)
                 final_counts = {c.name: counts[c] for c in active_candidates}
@@ -118,25 +119,16 @@ class RankedChoiceVoting(ElectionSystem):
                         rounds=rounds,
                     )
 
-            # With 1 or 2 candidates and no majority, highest vote-getter wins
-            if len(active_candidates) <= 2:
-                winner = max(
-                    counts, key=lambda c: (counts[c], [-ord(ch) for ch in c.name])
-                )
-                # Stable alphabetical tiebreak: higher votes wins; ties broken by name
-                winner = max(
-                    counts,
-                    key=lambda c: (counts[c], tuple(-ord(ch) for ch in c.name)),
-                )
-                # Simpler: sort descending by votes, then ascending by name
-                ranked = sorted(counts.keys(), key=lambda c: (-counts[c], c.name))
-                winner = ranked[0]
+            # Two candidates and no majority means an exact tie
+            if len(active_candidates) == 2:
+                winner = min(counts, key=lambda c: name_order(c.name))
+                tie = tiebreak_note("the win", (c.name for c in counts))
                 final_counts = {c.name: counts[c] for c in active_candidates}
                 round_summary = RoundSummary(
                     round_number=round_num,
                     vote_counts=final_counts,
                     elected=[winner.name],
-                    note="No majority; candidate with most votes wins.",
+                    note=f"No majority. {tie}; {winner.name} wins.",
                 )
                 rounds.append(round_summary)
                 return ElectionResult(
@@ -152,15 +144,20 @@ class RankedChoiceVoting(ElectionSystem):
             min_votes = min(counts.values())
             min_candidates = sorted(
                 [c for c, v in counts.items() if v == min_votes],
-                key=lambda c: c.name,
+                key=lambda c: name_order(c.name),
             )
-            eliminated = min_candidates[0]
+            eliminated = min_candidates[-1]
             active_candidates.remove(eliminated)
+            note = ""
+            if len(min_candidates) > 1:
+                tie = tiebreak_note("fewest votes", (c.name for c in min_candidates))
+                note = f"{tie}; {eliminated.name} is eliminated."
 
             round_summary = RoundSummary(
                 round_number=round_num,
                 vote_counts={c.name: counts[c] for c in counts},
                 eliminated=eliminated.name,
+                note=note,
             )
             rounds.append(round_summary)
             round_num += 1

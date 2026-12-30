@@ -10,7 +10,7 @@ from collections import Counter
 
 from candidate import Candidate
 from result import ElectionResult
-from systems.base import BallotType, ElectionSystem
+from systems.base import BallotType, ElectionSystem, name_order, tiebreak_note
 
 
 class AdditionalMemberSystem(ElectionSystem):
@@ -28,7 +28,8 @@ class AdditionalMemberSystem(ElectionSystem):
     list seats for the others, so the total never exceeds the seats
     available. Candidates are drawn from party lists in ranked order,
     skipping anyone already elected via a constituency seat. Seats a party
-    has too few list candidates to fill stay empty.
+    has too few list candidates to fill stay empty. Ties for a seat are
+    broken alphabetically by candidate or party name.
     """
 
     name = "Additional Member System"
@@ -120,9 +121,19 @@ class AdditionalMemberSystem(ElectionSystem):
         # ------------------------------------------------------------------ #
         cand_counts = Counter(self.constituency_ballots)
         sorted_cands = sorted(
-            self.candidates, key=lambda c: (-cand_counts.get(c, 0), c.name)
+            self.candidates,
+            key=lambda c: (-cand_counts.get(c, 0), name_order(c.name)),
         )
         constituency_winners = sorted_cands[: self.constituency_seats]
+        tiebreaks = []
+
+        # A tie matters only if it left someone without a seat
+        if constituency_winners:
+            cutoff = cand_counts[constituency_winners[-1]]
+            losers = sorted_cands[self.constituency_seats :]
+            if any(cand_counts[c] == cutoff for c in losers):
+                tied = [c.name for c in sorted_cands if cand_counts[c] == cutoff]
+                tiebreaks.append(tiebreak_note("a constituency seat", tied))
 
         # ------------------------------------------------------------------ #
         # Step 2: Party vote counts
@@ -130,7 +141,9 @@ class AdditionalMemberSystem(ElectionSystem):
         # ------------------------------------------------------------------ #
         party_counts = Counter(self.party_ballots)
         constituency_won_by_party = Counter(c.party for c in constituency_winners)
-        all_parties = sorted(party_counts.keys() | constituency_won_by_party.keys())
+        all_parties = sorted(
+            party_counts.keys() | constituency_won_by_party.keys(), key=name_order
+        )
 
         # ------------------------------------------------------------------ #
         # Step 3: D'Hondt allocation of the list seats
@@ -141,8 +154,26 @@ class AdditionalMemberSystem(ElectionSystem):
         allocation = {p: constituency_won_by_party[p] for p in all_parties}
         for _ in range(self.list_seats):
             quotients = {p: party_counts[p] / (allocation[p] + 1) for p in all_parties}
-            winner_party = max(quotients, key=lambda p: (quotients[p], p))
+            winner_party = min(quotients, key=lambda p: (-quotients[p], name_order(p)))
             allocation[winner_party] += 1
+
+        # Quotients only fall, so a tie decided a seat only if some party is still
+        # waiting on the quotient that won the last one
+        if self.list_seats > 0:
+            cutoff = quotients[winner_party]
+            waiting = [
+                p
+                for p in all_parties
+                if party_counts[p] / (allocation[p] + 1) == cutoff
+            ]
+            if waiting:
+                seated = [
+                    p
+                    for p in all_parties
+                    if allocation[p] > constituency_won_by_party[p]
+                    and party_counts[p] / allocation[p] == cutoff
+                ]
+                tiebreaks.append(tiebreak_note("a list seat", seated + waiting))
 
         # ------------------------------------------------------------------ #
         # Step 4: Assign list seats
@@ -199,6 +230,8 @@ class AdditionalMemberSystem(ElectionSystem):
                 f" {sum(unfilled.values())} list seat(s) unfilled: "
                 f"party list too short ({shortfalls})."
             )
+        for tie in tiebreaks:
+            message += f" {tie}."
 
         result = ElectionResult(
             system_name=self.name,

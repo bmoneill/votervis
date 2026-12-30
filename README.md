@@ -25,6 +25,21 @@ the selected voting system.
 - Candidate, ballot generation
 - Displays election results in a clear and concise manner.
 
+## Ties
+
+Ties are broken alphabetically by name, ignoring case. The earlier name wins the
+seat or runoff place, or avoids elimination. This applies to:
+
+- Two-Round System: places in the runoff
+- Ranked-Choice Voting: eliminations and the final round
+- Single Transferable Vote: eliminations and the order of election
+- Additional Member System: constituency seats (by candidate) and list seats (by
+  party)
+
+The results say when a tie was broken this way. First Past the Post, Borda Count,
+Approval Voting, Condorcet and a tied runoff report every tied candidate as a
+winner instead.
+
 ## Installation
 
 To install votervis, follow these steps:

@@ -5,11 +5,12 @@ Multi-winner proportional ranked-choice system using the Droop quota
 and the Gregory method for fractional surplus transfers.
 """
 
+from fractions import Fraction
 from math import floor
 
 from candidate import Candidate
 from result import ElectionResult, RoundSummary
-from systems.base import BallotType, ElectionSystem
+from systems.base import BallotType, ElectionSystem, name_order, tiebreak_note
 
 
 class SingleTransferableVote(ElectionSystem):
@@ -21,7 +22,8 @@ class SingleTransferableVote(ElectionSystem):
     are transferred to remaining candidates using the Gregory method (fractional
     weights). If no candidate meets the quota, the lowest-scoring candidate is
     eliminated and their votes are redistributed. Continues until all seats
-    are filled.
+    are filled. Ties are broken alphabetically by name: the earlier name is
+    elected first or stays in.
     """
 
     name = "Single Transferable Vote"
@@ -65,9 +67,10 @@ class SingleTransferableVote(ElectionSystem):
         total_votes = len(self.ballots)
         quota = floor(total_votes / (self.seats + 1)) + 1
 
-        # Each ballot carries a weight (starts at 1.0) — Gregory method
+        # Each ballot carries a weight (starts at 1) — Gregory method
+        # Weights are exact fractions: float rounding could hide or invent ties.
         weighted_ballots = [
-            {"ranking": list(ballot), "weight": 1.0} for ballot in self.ballots
+            {"ranking": list(ballot), "weight": 1} for ballot in self.ballots
         ]
 
         active = set(self.candidates)
@@ -80,7 +83,7 @@ class SingleTransferableVote(ElectionSystem):
                 break
 
             # Count weighted first-choice votes for active candidates
-            counts = {c: 0.0 for c in active}
+            counts = {c: 0 for c in active}
             for wb in weighted_ballots:
                 for c in wb["ranking"]:
                     if c in active:
@@ -89,17 +92,32 @@ class SingleTransferableVote(ElectionSystem):
 
             # Candidates at or above the quota
             above_quota = [(c, v) for c, v in counts.items() if v >= quota]
+            note = ""
 
             if above_quota:
                 # Elect the candidate with the highest votes (alphabetical tiebreak)
-                above_quota.sort(key=lambda x: (-x[1], x[0].name))
+                above_quota.sort(key=lambda x: (-x[1], name_order(x[0].name)))
                 elect_c, elect_v = above_quota[0]
+
+                # Everyone above the quota gets a seat, so a tie only matters when
+                # a surplus would pass from one tied candidate to another
+                tied = {c for c, v in above_quota if v == elect_v}
+                if elect_v > quota and any(
+                    len(top2) == 2 and tied.issuperset(top2)
+                    for top2 in (
+                        [c for c in wb["ranking"] if c in active][:2]
+                        for wb in weighted_ballots
+                    )
+                ):
+                    tie = tiebreak_note("most votes", (c.name for c in tied))
+                    note = f"{tie}; {elect_c.name} is elected first."
+
                 elected.append(elect_c)
                 active.remove(elect_c)
 
                 # Transfer surplus using the Gregory method. With no surplus the
                 # ratio is 0, so the ballots that filled the quota are used up.
-                transfer_ratio = (elect_v - quota) / elect_v
+                transfer_ratio = Fraction(elect_v - quota, elect_v)
                 for wb in weighted_ballots:
                     # Does this ballot currently have the elected candidate on top?
                     top = next(
@@ -115,9 +133,10 @@ class SingleTransferableVote(ElectionSystem):
 
                 round_summary = RoundSummary(
                     round_number=round_num,
-                    vote_counts={c.name: round(v, 2) for c, v in counts.items()},
+                    vote_counts={c.name: round(float(v), 2) for c, v in counts.items()},
                     quota=quota,
                     elected=[elect_c.name],
+                    note=note,
                 )
 
             else:
@@ -125,19 +144,23 @@ class SingleTransferableVote(ElectionSystem):
                 min_v = min(counts.values())
                 min_cs = sorted(
                     [c for c, v in counts.items() if v == min_v],
-                    key=lambda c: c.name,
+                    key=lambda c: name_order(c.name),
                 )
-                elim = min_cs[0]
+                elim = min_cs[-1]
                 active.remove(elim)
+                if len(min_cs) > 1:
+                    tie = tiebreak_note("fewest votes", (c.name for c in min_cs))
+                    note = f"{tie}; {elim.name} is eliminated."
 
                 for wb in weighted_ballots:
                     wb["ranking"] = [c for c in wb["ranking"] if c != elim]
 
                 round_summary = RoundSummary(
                     round_number=round_num,
-                    vote_counts={c.name: round(v, 2) for c, v in counts.items()},
+                    vote_counts={c.name: round(float(v), 2) for c, v in counts.items()},
                     quota=quota,
                     eliminated=elim.name,
+                    note=note,
                 )
 
             rounds.append(round_summary)
@@ -147,24 +170,26 @@ class SingleTransferableVote(ElectionSystem):
             remaining_seats = self.seats - len(elected)
             if 0 < len(active) <= remaining_seats:
                 # Final tally for the summary
-                final_counts = {c: 0.0 for c in active}
+                final_counts = {c: 0 for c in active}
                 for wb in weighted_ballots:
                     for c in wb["ranking"]:
                         if c in active:
                             final_counts[c] += wb["weight"]
                             break
 
-                for c in sorted(active, key=lambda c: -final_counts.get(c, 0)):
-                    elected.append(c)
+                remaining = sorted(
+                    active, key=lambda c: (-final_counts[c], name_order(c.name))
+                )
+                elected.extend(remaining)
 
                 rounds.append(
                     RoundSummary(
                         round_number=round_num,
                         vote_counts={
-                            c.name: round(v, 2) for c, v in final_counts.items()
+                            c.name: round(float(v), 2) for c, v in final_counts.items()
                         },
                         quota=quota,
-                        elected=[c.name for c in active],
+                        elected=[c.name for c in remaining],
                         note="Remaining candidates fill remaining seats.",
                     )
                 )
