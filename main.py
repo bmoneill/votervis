@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-import os
-import sys
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import argparse
 
 from cli import run_cli
 
-if __name__ == "__main__":
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Simulate elections using different electoral systems."
+    )
+    parser.parse_args()
     run_cli()
+
+
+if __name__ == "__main__":
+    main()
