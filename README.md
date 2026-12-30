@@ -42,11 +42,19 @@ winner instead.
 
 ## Installation
 
-To install votervis, follow these steps:
+votervis requires Python 3.9 or newer. To install it, follow these steps:
 
 1. Clone the repository
 
+   ```bash
+   git clone https://github.com/bmoneill/votervis.git
+   ```
+
 2. Navigate to the project directory
+
+   ```bash
+   cd votervis
+   ```
 
 3. Install the required dependencies using pip (optionally using a venv):
 
@@ -59,6 +67,9 @@ To install votervis, follow these steps:
    ```bash
    python main.py
    ```
+
+Alternatively, run `pip install .` in the project directory to install the
+`votervis` command, which starts the program from any directory.
 
 ## To-Do
 
