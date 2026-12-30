@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from candidate import Candidate
+    from votervis.candidate import Candidate
 
 
 @dataclass

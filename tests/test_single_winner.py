@@ -1,7 +1,7 @@
 """Known-answer tests for the single-winner systems, with tallies worked out by hand."""
 
-from candidate import Candidate
-from systems import (
+from votervis.candidate import Candidate
+from votervis.systems import (
     ApprovalElection,
     BordaElection,
     CondorcetElection,

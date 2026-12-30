@@ -66,7 +66,7 @@ votervis requires Python 3.9 or newer. To install it, follow these steps:
 4. Run the program using the command:
 
    ```bash
-   python main.py
+   python -m votervis
    ```
 
 Alternatively, run `pip install .` in the project directory to install the

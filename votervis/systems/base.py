@@ -7,8 +7,8 @@ from enum import Enum
 from typing import TYPE_CHECKING, Iterable
 
 if TYPE_CHECKING:
-    from candidate import Candidate
-    from result import ElectionResult
+    from votervis.candidate import Candidate
+    from votervis.result import ElectionResult
 
 
 class BallotType(str, Enum):

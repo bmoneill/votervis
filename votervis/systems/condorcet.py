@@ -6,8 +6,8 @@ the strongest pairwise paths between all candidates (Floyd-Warshall) and
 selecting the candidate(s) who are not beaten on the strongest path.
 """
 
-from result import ElectionResult
-from systems.base import BallotType, ElectionSystem
+from votervis.result import ElectionResult
+from votervis.systems.base import BallotType, ElectionSystem
 
 
 class CondorcetSchulze(ElectionSystem):

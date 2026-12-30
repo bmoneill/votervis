@@ -3,9 +3,9 @@
 import pytest
 from rich.console import Console
 
-import cli
-from candidate import Candidate
-from systems import (
+from votervis import cli
+from votervis.candidate import Candidate
+from votervis.systems import (
     AMSElection,
     ApprovalElection,
     BordaElection,

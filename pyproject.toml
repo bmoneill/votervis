@@ -13,8 +13,7 @@ license-files = ["LICENSE"]
 dependencies = ["rich>=13.0"]
 
 [project.scripts]
-votervis = "main:main"
+votervis = "votervis.main:main"
 
 [tool.setuptools]
-py-modules = ["candidate", "cli", "main", "result"]
-packages = ["systems"]
+packages = ["votervis", "votervis.systems"]
