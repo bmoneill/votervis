@@ -57,11 +57,18 @@ class AdditionalMemberSystem(ElectionSystem):
         party_lists : dict[str, list[Candidate]] | None
             Mapping of party name → ordered list of candidates (most
             preferred first) used for top-up list allocation.
+
+        Raises
+        ------
+        ValueError
+            If constituency_seats is negative or more than seats.
         """
         super().__init__(candidates, seats=seats)
         self.constituency_seats = (
             constituency_seats if constituency_seats is not None else seats // 2
         )
+        if not 0 <= self.constituency_seats <= self.seats:
+            raise ValueError("Constituency seats must be between 0 and total seats.")
         self.list_seats = self.seats - self.constituency_seats
         self.party_lists = party_lists or {}
 
