@@ -97,18 +97,17 @@ class SingleTransferableVote(ElectionSystem):
                 elected.append(elect_c)
                 active.remove(elect_c)
 
-                # Transfer surplus using the Gregory method
-                surplus = elect_v - quota
-                if surplus > 0 and elect_v > 0:
-                    transfer_ratio = surplus / elect_v
-                    for wb in weighted_ballots:
-                        # Does this ballot currently have the elected candidate on top?
-                        top = next(
-                            (c for c in wb["ranking"] if c in active or c == elect_c),
-                            None,
-                        )
-                        if top == elect_c:
-                            wb["weight"] *= transfer_ratio
+                # Transfer surplus using the Gregory method. With no surplus the
+                # ratio is 0, so the ballots that filled the quota are used up.
+                transfer_ratio = (elect_v - quota) / elect_v
+                for wb in weighted_ballots:
+                    # Does this ballot currently have the elected candidate on top?
+                    top = next(
+                        (c for c in wb["ranking"] if c in active or c == elect_c),
+                        None,
+                    )
+                    if top == elect_c:
+                        wb["weight"] *= transfer_ratio
 
                 # Remove elected candidate from all rankings
                 for wb in weighted_ballots:
