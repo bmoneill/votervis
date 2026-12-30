@@ -383,6 +383,7 @@ def setup_candidates() -> list:
     console.print(
         "  [dim]Or type [bold]generate N[/bold] to add N random candidates instantly.[/dim]"
     )
+    console.print("  [dim]Type [bold]quit[/bold] to leave the program.[/dim]")
     console.print("  [dim]At least 2 candidates are required.[/dim]\n")
 
     candidates: list[Candidate] = []
@@ -391,6 +392,8 @@ def setup_candidates() -> list:
             f"  Candidate {len(candidates) + 1}  [dim](or done)[/dim]"
         ).strip()
 
+        if entry.lower() == "quit":
+            raise EOFError  # run_cli() quits as at end of input
         if entry.lower() == "done":
             if len(candidates) < 2:
                 console.print("  [yellow]⚠[/yellow]  Need at least 2 candidates.")
@@ -477,6 +480,7 @@ def _setup_ams(candidates: list) -> AMSElection:
     console.print(
         "  [dim]Add list-only candidates for each party (additional to constituency candidates).[/dim]\n"
         "  [dim]Format: [bold]Name, Party[/bold] — type [bold]done[/bold] to move on.[/dim]\n"
+        "  [dim]Type [bold]quit[/bold] to leave the program.[/dim]\n"
     )
 
     for party in parties:
@@ -490,7 +494,7 @@ def _setup_ams(candidates: list) -> AMSElection:
             if entry.lower() == "done":
                 break
             if entry.lower() == "quit":
-                exit(0)
+                raise EOFError  # run_cli() quits as at end of input
             parts = [p.strip() for p in entry.split(",", 1)]
             if len(parts) != 2 or not parts[0] or not parts[1]:
                 console.print(

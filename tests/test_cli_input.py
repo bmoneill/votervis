@@ -86,6 +86,18 @@ def test_end_of_input_quits_without_a_result(feed, results, capsys, lines):
     assert results == []
 
 
+@pytest.mark.parametrize(
+    "lines",
+    [["1", "Alice, Red", "quit"], ["8", *CANDIDATES, "1", "1", "Quit"]],
+)
+def test_quit_leaves_from_name_prompts(feed, results, capsys, lines):
+    feed([*lines, "unread"])
+    cli.run_cli()
+    assert "Goodbye!" in capsys.readouterr().out
+    assert input() == "unread"
+    assert results == []
+
+
 def test_end_of_input_at_runoff_quits_without_a_result(feed, results, capsys):
     votes = ["v", "1", "1", "v", "1", "2", "v", "1", "3", "d"]
     feed(["2", *CANDIDATES, *votes])
