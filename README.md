@@ -1,6 +1,7 @@
 <div align="center">
     <h1><b>votervis</b></h1>
     <h4>A voting system visualizer</h4>
+    <a href="https://coveralls.io/github/bmoneill/votervis?branch=main"><img src="https://coveralls.io/repos/github/bmoneill/votervis/badge.svg?branch=main" alt="Coverage Status"></a>
 </div>
 
 ## Overview

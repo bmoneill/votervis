@@ -1,4 +1,6 @@
 __pycache__
+.coverage
+coverage.lcov
 .venv
 .DS_Store
 build
