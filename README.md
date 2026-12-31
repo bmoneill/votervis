@@ -27,6 +27,45 @@ the selected voting system.
 - Re-runs the same candidates and compatible ballots under another system
 - Displays election results in a clear and concise manner.
 
+## Same voters, eight results
+
+One hundred voters and six candidates in three parties: Alice and Dev (Harbor),
+Bruno and Elena (Orchard), Carmen and Felix (Summit). The voters fall into six
+groups, each with its own order of preference:
+
+| Voters | Preference, first to last                    | Approves |
+|-------:|----------------------------------------------|----------|
+|     32 | Bruno, Elena, Dev, Felix, Alice, Carmen      | first 1  |
+|     20 | Felix, Carmen, Dev, Elena, Alice, Bruno      | first 3  |
+|     15 | Alice, Dev, Elena, Carmen, Felix, Bruno      | first 1  |
+|     14 | Elena, Alice, Carmen, Felix, Bruno, Dev      | first 3  |
+|     11 | Carmen, Alice, Dev, Felix, Bruno, Elena      | first 2  |
+|      8 | Felix, Dev, Elena, Bruno, Alice, Carmen      | first 3  |
+
+Nobody changes their mind between elections, but every system elects someone
+different:
+
+| System                                    | Elected                     | Why                                                                   |
+|-------------------------------------------|-----------------------------|-----------------------------------------------------------------------|
+| First Past the Post                       | **Bruno**                   | Most first choices: 32                                                |
+| Two-Round System                          | **Felix**                   | Makes the runoff in second place, then beats Bruno 68 to 32           |
+| Ranked-Choice Voting                      | **Alice**                   | Gains transfers as others are eliminated, and wins the last round 60 to 40 |
+| Borda Count                               | **Elena**                   | Ranked high on many ballots: 307 points                               |
+| Approval Voting                           | **Carmen**                  | Approved by 45 voters                                                 |
+| Condorcet                                 | **Dev**                     | Beats each rival head to head, despite having no first choices        |
+| Single Transferable Vote (2 seats)        | **Alice, Felix**            | Each reaches the quota of 34                                          |
+| Additional Member System (2 + 2 seats)    | **Bruno, Felix, Elena, Carmen** | Bruno and Felix win constituencies; Elena and Carmen top up their parties |
+
+The systems ask for different kinds of ballot, so each voter's preferences are
+filled in like this:
+
+- First Past the Post: their first choice.
+- Two-Round System: their first choice, then whichever finalist they rank higher.
+- Ranked systems: the full order.
+- Approval Voting: the number of candidates shown in the last column.
+- Additional Member System: their first choice, plus that candidate's party. Each
+  party's list is its two candidates in alphabetical order.
+
 ## Ties
 
 Ties are broken alphabetically by name, ignoring case. The earlier name wins the
@@ -72,12 +111,6 @@ votervis requires Python 3.9 or newer. To install it, follow these steps:
 
 Alternatively, run `pip install .` in the project directory to install the
 `votervis` command, which starts the program from any directory.
-
-## To-Do
-
-- Implement a GUI for easier interaction.
-- Implement additional voting systems
-- Add support for JSON import/export of candidates and ballots
 
 ## License
 
